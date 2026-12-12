@@ -116,7 +116,7 @@ static int avc_spoof_resolve_sids(void)
         return ret;
     ksu_su_sid = sid;
 
-    ret = security_secctx_to_secid("u:r:priv_app:s0", 15, &sid);
+    ret = security_secctx_to_secid("u:r:priv_app:s0:c512,c768", 25, &sid);
     if (ret)
         return ret;
     ksu_priv_app_sid = sid;

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Hidden mount records: when a process reads /proc/self/mounts or
- * /proc/self/mountinfo, drop the entries whose mount root lives under
- * /data/adb, so module mounts do not leak to app processes.
+ * Hidden mount records: when an app process reads /proc/self/mounts,
+ * /proc/self/mountinfo or /proc/self/mountstats, drop the entries that belong
+ * to the root solution (module mounts under /data/adb, magisk/zygisk dirs),
+ * so module mounts do not leak to app processes.
  *
  * Implemented with kretprobes on the show helpers: the entry handler decides
  * whether the mount must be hidden and remembers the seq_file position, the
@@ -27,6 +28,7 @@
 
 #include "arch.h"
 #include "klog.h" // IWYU pragma: keep
+#include "policy/allowlist.h"
 #include "policy/feature.h"
 
 #include "hide_mounts.h"
@@ -40,6 +42,51 @@ struct hide_mount_ctx {
     bool hide;
 };
 
+static char lower_ascii(char c)
+{
+    if (c >= 'A' && c <= 'Z') {
+        return c + ('a' - 'A');
+    }
+    return c;
+}
+
+static bool text_has_marker(const char *text, size_t len, const char *marker)
+{
+    size_t marker_len = strlen(marker);
+    size_t i, j;
+
+    if (!marker_len || marker_len > len) {
+        return false;
+    }
+    for (i = 0; i + marker_len <= len; i++) {
+        for (j = 0; j < marker_len; j++) {
+            if (lower_ascii(text[i + j]) != lower_ascii(marker[j])) {
+                break;
+            }
+        }
+        if (j == marker_len) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool path_is_sensitive(const char *path)
+{
+    static const char *const markers[] = {
+        "/data/adb", "/adb/", "magisk", "zygisk", "kernelsu", "debug_ramdisk",
+    };
+    size_t len = strlen(path);
+    int i;
+
+    for (i = 0; i < (int)ARRAY_SIZE(markers); i++) {
+        if (text_has_marker(path, len, markers[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool mount_should_hide(struct vfsmount *mnt)
 {
     struct path path;
@@ -47,7 +94,7 @@ static bool mount_should_hide(struct vfsmount *mnt)
     char *p;
     bool hide = false;
 
-    if (!mnt || !mnt->mnt_root) {
+    if (!mnt || !mnt->mnt_root || IS_ROOT(mnt->mnt_root)) {
         return false;
     }
 
@@ -60,12 +107,22 @@ static bool mount_should_hide(struct vfsmount *mnt)
     }
 
     p = d_path(&path, buf, PATH_MAX);
-    if (!IS_ERR(p)) {
-        hide = strncmp(p, "/data/adb/", 10) == 0;
+    if (!IS_ERR(p) && p[0] == '/') {
+        hide = path_is_sensitive(p);
     }
 
     __putname(buf);
     return hide;
+}
+
+static bool hide_mounts_should_filter(void)
+{
+    uid_t uid = current_uid().val;
+    bool isolated = is_isolated_process(uid);
+
+    /* Only apps that would have their modules unmounted get the filtered
+     * view; isolated processes and normal app processes are both covered. */
+    return (is_appuid(uid) || isolated) && (isolated || ksu_uid_should_umount(uid));
 }
 
 static int hide_mounts_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
@@ -76,8 +133,7 @@ static int hide_mounts_entry(struct kretprobe_instance *ri, struct pt_regs *regs
     if (!hide_mounts_enabled) {
         return 0;
     }
-    /* su and system processes keep the real view */
-    if (current_uid().val == 0) {
+    if (!hide_mounts_should_filter()) {
         return 0;
     }
     if (!m || !mount_should_hide((struct vfsmount *)regs->regs[1])) {
