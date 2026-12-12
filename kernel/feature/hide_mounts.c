@@ -92,8 +92,7 @@ static void hide_mounts_register_probes(void)
 
         kp->pre_handler = hide_mounts_pre_handler;
         if (register_kprobe(kp)) {
-            pr_warn("hide_mounts: failed to register kprobe on %s\n",
-                    kp->symbol_name);
+            pr_warn("hide_mounts: kprobe %s failed\n", kp->symbol_name);
             continue;
         }
         hide_mount_probe_registered[i] = true;
