@@ -137,6 +137,48 @@ private suspend fun readFeatureValue(args: String): Long? = withContext(Dispatch
     valueLine.substringAfter("Value:").trim().toLongOrNull()
 }
 
+
+private const val KSUD_DAEMON_PATH = "/data/adb/ksud"
+
+private fun sha256Hex(file: File): String? = runCatching {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            digest.update(buffer, 0, read)
+        }
+    }
+    digest.digest().joinToString("") { "%02x".format(it) }
+}.getOrNull()
+
+/**
+ * Keeps the on-device ksud binary in sync with the one bundled in this APK.
+ *
+ * Silent by design: runs on every app start when root is available, and has no
+ * user-visible switch. Only copies the bundled daemon when the hashes differ,
+ * mirroring the integrity check YukiSU performs.
+ */
+suspend fun autoSyncKsud(): Boolean = withContext(Dispatchers.IO) {
+    if (!Natives.isManager) return@withContext false
+    val bundled = File(getKsuDaemonPath())
+    val bundledHash = sha256Hex(bundled) ?: return@withContext false
+    val shell = getRootShell()
+    if (!shell.isRoot) return@withContext false
+    val installedHash = ShellUtils.fastCmd(
+        shell,
+        "sha256sum $KSUD_DAEMON_PATH 2>/dev/null",
+    )?.trim()?.substringBefore(' ')
+    if (installedHash == bundledHash) return@withContext false
+    Log.i(TAG, "ksud out of sync (installed=${installedHash.orEmpty()} bundled=$bundledHash), replacing")
+    val libadbroot = File(ksuApp.applicationInfo.nativeLibraryDir, "libadbroot.so").absolutePath
+    execKsud(
+        "install --libadbroot $libadbroot --data-path ${ksuApp.applicationInfo.deviceProtectedDataDir}",
+        true,
+    )
+}
+
 fun install() {
     val start = SystemClock.elapsedRealtime()
     val libadbroot = File(ksuApp.applicationInfo.nativeLibraryDir, "libadbroot.so").absolutePath
