@@ -376,4 +376,8 @@
     <string name="script_param_below_min">Must be at least %d</string>
     <string name="script_param_above_max">Must be at most %d</string>
     <string name="script_param_invalid">Invalid value</string>
+    <string name="settings_avc_spoof">AVC log spoof</string>
+    <string name="settings_avc_spoof_summary">Rewrite the su domain in SELinux denial logs as priv_app</string>
+    <string name="settings_hide_mounts">Hide mount records</string>
+    <string name="settings_hide_mounts_summary">Hide module mounts from /proc/self/mounts and mountinfo</string>
 </resources>

@@ -67,6 +67,10 @@ class SettingsViewModel(
             val isKernelUmountEnabled = repo.isKernelUmountEnabled()
             val selinuxHideStatus = repo.getSelinuxHideStatus()
             val isSelinuxHideEnabled = repo.isSelinuxHideEnabled()
+            val avcSpoofStatus = repo.getAvcSpoofStatus()
+            val isAvcSpoofEnabled = repo.isAvcSpoofEnabled()
+            val hideMountsStatus = repo.getHideMountsStatus()
+            val isHideMountsEnabled = repo.isHideMountsEnabled()
             val sulogStatus = repo.getSulogStatus()
             val isSulogEnabled = if (sulogStatus == "forced") {
                 repo.getSulogValue() == 1L
@@ -122,6 +126,10 @@ class SettingsViewModel(
                     isKernelUmountEnabled = isKernelUmountEnabled,
                     selinuxHideStatus = selinuxHideStatus,
                     isSelinuxHideEnabled = isSelinuxHideEnabled,
+                    avcSpoofStatus = avcSpoofStatus,
+                    isAvcSpoofEnabled = isAvcSpoofEnabled,
+                    hideMountsStatus = hideMountsStatus,
+                    isHideMountsEnabled = isHideMountsEnabled,
                     sulogStatus = sulogStatus,
                     isSulogEnabled = isSulogEnabled,
                     isDefaultUmountModules = isDefaultUmountModules,
@@ -330,6 +338,26 @@ class SettingsViewModel(
     }
 
     fun setAutoJailbreak(enabled: Boolean) {
+    fun setAvcSpoofEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = repo.setAvcSpoofEnabled(enabled)
+            if (status == 0) {
+                repo.execKsudFeatureSave()
+                _uiState.update { it.copy(isAvcSpoofEnabled = enabled) }
+            }
+        }
+    }
+
+    fun setHideMountsEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val status = repo.setHideMountsEnabled(enabled)
+            if (status == 0) {
+                repo.execKsudFeatureSave()
+                _uiState.update { it.copy(isHideMountsEnabled = enabled) }
+            }
+        }
+    }
+
         repo.autoJailbreak = enabled
         _uiState.update { it.copy(autoJailbreak = enabled) }
     }

@@ -92,6 +92,10 @@ object Natives {
      */
     external fun isSelinuxHideEnabled(): Boolean
     external fun setSelinuxHideEnabled(enabled: Boolean): Int
+    external fun isAvcSpoofEnabled(): Boolean
+    external fun setAvcSpoofEnabled(enabled: Boolean): Int
+    external fun isHideMountsEnabled(): Boolean
+    external fun setHideMountsEnabled(enabled: Boolean): Int
 
     /**
      * Get the user name for the uid.

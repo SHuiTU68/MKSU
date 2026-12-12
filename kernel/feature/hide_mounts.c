@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Hidden mount records: skip the "show" helpers of /proc/self/mounts and
- * /proc/self/mountinfo when the mount root lives under /data/adb, so
- * module mounts do not leak to app processes.
+ * Hidden mount records: when a process reads /proc/self/mounts or
+ * /proc/self/mountinfo, drop the entries whose mount root lives under
+ * /data/adb, so module mounts do not leak to app processes.
+ *
+ * Implemented with kretprobes on the show helpers: the entry handler decides
+ * whether the mount must be hidden and remembers the seq_file position, the
+ * return handler rewinds the seq_file to that position, discarding whatever
+ * the helper printed.
  */
 #include <linux/cred.h>
 #include <linux/dcache.h>
@@ -14,6 +19,7 @@
 #include <linux/namei.h>
 #include <linux/path.h>
 #include <linux/ptrace.h>
+#include <linux/seq_file.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/version.h>
@@ -25,9 +31,15 @@
 
 #include "hide_mounts.h"
 
-static bool hide_mounts_enabled = true;
+static bool hide_mounts_enabled = false;
 
 #if defined(__aarch64__) && IS_ENABLED(CONFIG_KPROBES)
+struct hide_mount_ctx {
+    struct seq_file *m;
+    size_t count;
+    bool hide;
+};
+
 static bool mount_should_hide(struct vfsmount *mnt)
 {
     struct path path;
@@ -56,8 +68,11 @@ static bool mount_should_hide(struct vfsmount *mnt)
     return hide;
 }
 
-static int hide_mounts_pre_handler(struct kprobe *p, struct pt_regs *regs)
+static int hide_mounts_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
 {
+    struct seq_file *m = (struct seq_file *)regs->regs[0];
+    struct hide_mount_ctx *ctx = (struct hide_mount_ctx *)ri->data;
+
     if (!hide_mounts_enabled) {
         return 0;
     }
@@ -65,37 +80,67 @@ static int hide_mounts_pre_handler(struct kprobe *p, struct pt_regs *regs)
     if (current_uid().val == 0) {
         return 0;
     }
-    if (!mount_should_hide((struct vfsmount *)regs->regs[1])) {
+    if (!m || !mount_should_hide((struct vfsmount *)regs->regs[1])) {
         return 0;
     }
 
-    /* Pretend the show helper returned 0 without printing anything. */
-    regs->pc = regs->regs[30];
-    regs->regs[0] = 0;
+    ctx->m = m;
+    ctx->count = m->count;
+    ctx->hide = true;
     return 1;
 }
 
-static struct kprobe hide_mount_probes[3] = {
-    { .symbol_name = "show_mountinfo" },
-    { .symbol_name = "show_vfsmnt" },
-    { .symbol_name = "show_vfsstat" },
+static int hide_mounts_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+    struct hide_mount_ctx *ctx = (struct hide_mount_ctx *)ri->data;
+
+    if (ctx->hide && ctx->m) {
+        ctx->m->count = ctx->count;
+    }
+    return 0;
+}
+
+#define HIDE_MOUNT_MAXACTIVE 32
+#define HIDE_MOUNT_KRS 3
+
+static struct kretprobe hide_mount_krs[HIDE_MOUNT_KRS] = {
+    {
+        .kp = { .symbol_name = "show_mountinfo" },
+        .entry_handler = hide_mounts_entry,
+        .handler = hide_mounts_ret,
+        .data_size = sizeof(struct hide_mount_ctx),
+        .maxactive = HIDE_MOUNT_MAXACTIVE,
+    },
+    {
+        .kp = { .symbol_name = "show_vfsmnt" },
+        .entry_handler = hide_mounts_entry,
+        .handler = hide_mounts_ret,
+        .data_size = sizeof(struct hide_mount_ctx),
+        .maxactive = HIDE_MOUNT_MAXACTIVE,
+    },
+    {
+        .kp = { .symbol_name = "show_vfsstat" },
+        .entry_handler = hide_mounts_entry,
+        .handler = hide_mounts_ret,
+        .data_size = sizeof(struct hide_mount_ctx),
+        .maxactive = HIDE_MOUNT_MAXACTIVE,
+    },
 };
 
-static bool hide_mount_probe_registered[3];
+static bool hide_mount_kr_registered[HIDE_MOUNT_KRS];
 
 static void hide_mounts_register_probes(void)
 {
     int i;
 
-    for (i = 0; i < ARRAY_SIZE(hide_mount_probes); i++) {
-        struct kprobe *kp = &hide_mount_probes[i];
+    for (i = 0; i < HIDE_MOUNT_KRS; i++) {
+        struct kretprobe *kr = &hide_mount_krs[i];
 
-        kp->pre_handler = hide_mounts_pre_handler;
-        if (register_kprobe(kp)) {
-            pr_warn("hide_mounts: kprobe %s failed\n", kp->symbol_name);
+        if (register_kretprobe(kr)) {
+            pr_warn("hide_mounts: kretprobe %s failed\n", kr->kp.symbol_name);
             continue;
         }
-        hide_mount_probe_registered[i] = true;
+        hide_mount_kr_registered[i] = true;
     }
 }
 
@@ -103,12 +148,12 @@ static void hide_mounts_unregister_probes(void)
 {
     int i;
 
-    for (i = 0; i < ARRAY_SIZE(hide_mount_probes); i++) {
-        if (!hide_mount_probe_registered[i]) {
+    for (i = 0; i < HIDE_MOUNT_KRS; i++) {
+        if (!hide_mount_kr_registered[i]) {
             continue;
         }
-        unregister_kprobe(&hide_mount_probes[i]);
-        hide_mount_probe_registered[i] = false;
+        unregister_kretprobe(&hide_mount_krs[i]);
+        hide_mount_kr_registered[i] = false;
     }
 }
 #else

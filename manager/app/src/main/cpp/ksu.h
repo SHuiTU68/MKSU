@@ -53,6 +53,16 @@ int set_selinux_hide_enabled(bool enabled);
 
 bool is_selinux_hide_enabled();
 
+// AVC spoof
+int set_avc_spoof_enabled(bool enabled);
+
+bool is_avc_spoof_enabled();
+
+// Hide mounts
+int set_hide_mounts_enabled(bool enabled);
+
+bool is_hide_mounts_enabled();
+
 bool get_allow_list(struct ksu_new_get_allow_list_cmd *);
 
 int get_uid_policy_snapshot(struct ksu_get_uid_policy_snapshot_cmd *cmd);

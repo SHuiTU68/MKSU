@@ -3,8 +3,9 @@
  * AVC log spoof: rewrite the target SID of SELinux denials raised by the
  * su domain so that audit records read "priv_app" instead of "su".
  *
- * Implemented as a kprobe on slow_avc_audit(); only the audit path is
- * touched, the access checks themselves are not changed.
+ * Implemented as a kretprobe whose entry handler runs before slow_avc_audit()
+ * reads its arguments; only the audit path is touched, the access checks
+ * themselves are not changed.
  */
 #include <linux/cred.h>
 #include <linux/init.h>
@@ -21,7 +22,7 @@
 
 #include "avc_spoof.h"
 
-static bool avc_spoof_enabled = true;
+static bool avc_spoof_enabled = false;
 static bool avc_spoof_ready;
 static u32 ksu_su_sid;
 static u32 ksu_priv_app_sid;
@@ -73,7 +74,9 @@ static void audit_set_tsid(struct pt_regs *regs, u32 sid)
 }
 #endif
 
-static int avc_spoof_pre_handler(struct kprobe *p, struct pt_regs *regs)
+/* Runs before slow_avc_audit() is entered, so the rewritten SID is what the
+ * audit record is built from.  Returning 0 means "no return instance". */
+static int avc_spoof_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
 {
     u32 tsid;
 
@@ -90,12 +93,15 @@ static int avc_spoof_pre_handler(struct kprobe *p, struct pt_regs *regs)
     return 0;
 }
 
-static struct kprobe avc_spoof_kp = {
-    .symbol_name = "slow_avc_audit",
-    .pre_handler = avc_spoof_pre_handler,
+static struct kretprobe avc_spoof_kr = {
+    .kp = {
+        .symbol_name = "slow_avc_audit",
+    },
+    .entry_handler = avc_spoof_entry,
+    .maxactive = 64,
 };
 
-static bool avc_spoof_kp_registered;
+static bool avc_spoof_kr_registered;
 
 static int avc_spoof_resolve_sids(void)
 {
@@ -161,10 +167,10 @@ void __init ksu_avc_spoof_init(void)
         pr_info("avc_spoof: sids not resolvable yet: %d\n", ret);
 
 #if IS_ENABLED(CONFIG_KPROBES)
-    if (!register_kprobe(&avc_spoof_kp)) {
-        avc_spoof_kp_registered = true;
+    if (!register_kretprobe(&avc_spoof_kr)) {
+        avc_spoof_kr_registered = true;
     } else {
-        pr_err("avc_spoof: failed to register slow_avc_audit kprobe\n");
+        pr_err("avc_spoof: failed to register slow_avc_audit kretprobe\n");
     }
 #else
     pr_warn("avc_spoof: CONFIG_KPROBES is disabled\n");
@@ -174,9 +180,9 @@ void __init ksu_avc_spoof_init(void)
 void __exit ksu_avc_spoof_exit(void)
 {
 #if IS_ENABLED(CONFIG_KPROBES)
-    if (avc_spoof_kp_registered)
-        unregister_kprobe(&avc_spoof_kp);
-    avc_spoof_kp_registered = false;
+    if (avc_spoof_kr_registered)
+        unregister_kretprobe(&avc_spoof_kr);
+    avc_spoof_kr_registered = false;
 #endif
     ksu_unregister_feature_handler(KSU_FEATURE_AVC_SPOOF);
 }

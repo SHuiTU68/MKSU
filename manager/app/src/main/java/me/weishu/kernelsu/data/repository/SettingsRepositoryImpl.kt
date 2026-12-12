@@ -204,6 +204,14 @@ class SettingsRepositoryImpl : SettingsRepository {
 
     override fun setSelinuxHideEnabled(enabled: Boolean): Int = Natives.setSelinuxHideEnabled(enabled)
 
+    override suspend fun getAvcSpoofStatus(): String = getFeatureStatus("avc_spoof")
+    override fun isAvcSpoofEnabled(): Boolean = Natives.isAvcSpoofEnabled()
+    override fun setAvcSpoofEnabled(enabled: Boolean): Int = Natives.setAvcSpoofEnabled(enabled)
+
+    override suspend fun getHideMountsStatus(): String = getFeatureStatus("hide_mounts")
+    override fun isHideMountsEnabled(): Boolean = Natives.isHideMountsEnabled()
+    override fun setHideMountsEnabled(enabled: Boolean): Int = Natives.setHideMountsEnabled(enabled)
+
     override suspend fun getSulogStatus(): String = getFeatureStatus("sulog")
 
     override suspend fun getSulogPersistValue(): Long? = getFeaturePersistValue("sulog")
