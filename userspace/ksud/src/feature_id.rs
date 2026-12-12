@@ -14,16 +14,20 @@ pub enum FeatureId {
     SelinuxHide = 4,
     // 5 was webview_zygote_umount (v3.3.0), keep it unused so stale configs don't apply
     ShellSuAdbOnly = 6,
+    AvcSpoof = 7,
+    HideMounts = 8,
 }
 
 impl FeatureId {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::SuCompat,
         Self::KernelUmount,
         Self::Sulog,
         Self::AdbRoot,
         Self::SelinuxHide,
         Self::ShellSuAdbOnly,
+        Self::AvcSpoof,
+        Self::HideMounts,
     ];
 
     pub const fn from_u32(id: u32) -> Option<Self> {
@@ -34,6 +38,8 @@ impl FeatureId {
             3 => Some(Self::AdbRoot),
             4 => Some(Self::SelinuxHide),
             6 => Some(Self::ShellSuAdbOnly),
+            7 => Some(Self::AvcSpoof),
+            8 => Some(Self::HideMounts),
             _ => None,
         }
     }
@@ -46,6 +52,8 @@ impl FeatureId {
             Self::AdbRoot => "adb_root",
             Self::SelinuxHide => "selinux_hide",
             Self::ShellSuAdbOnly => "shell_su_adb_only",
+            Self::AvcSpoof => "avc_spoof",
+            Self::HideMounts => "hide_mounts",
         }
     }
 
@@ -67,6 +75,12 @@ impl FeatureId {
             Self::ShellSuAdbOnly => {
                 "Shell SU ADB Only - when shell is granted root, additionally require the process to be spawned by adbd or a KernelSU root process (ksu domain)"
             }
+            Self::AvcSpoof => {
+                "AVC Log Spoof - rewrite the target SID of su AVC denials to priv_app in audit logs"
+            }
+            Self::HideMounts => {
+                "Hidden Mounts - skip /data/adb mount records in /proc/self/mounts and /proc/self/mountinfo"
+            }
         }
     }
 }
@@ -79,6 +93,8 @@ pub fn parse_feature_id(name: &str) -> Result<FeatureId> {
         "adb_root" | "3" => Ok(FeatureId::AdbRoot),
         "selinux_hide" | "4" => Ok(FeatureId::SelinuxHide),
         "shell_su_adb_only" | "6" => Ok(FeatureId::ShellSuAdbOnly),
+        "avc_spoof" | "7" => Ok(FeatureId::AvcSpoof),
+        "hide_mounts" | "8" => Ok(FeatureId::HideMounts),
         _ => bail!("Unknown feature: {name}"),
     }
 }

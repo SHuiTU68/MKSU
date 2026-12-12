@@ -25,6 +25,8 @@
 #include "selinux/selinux.h"
 #include "hook/syscall_hook.h"
 #include "feature/adb_root.h"
+#include "feature/avc_spoof.h"
+#include "feature/hide_mounts.h"
 #include "feature/selinux_hide.h"
 #include "feature/module_blacklist.h"
 #include "feature/shell_su_adb_only.h"
@@ -159,6 +161,8 @@ int __init kernelsu_init(void)
     ksu_lsm_hook_init();
     ksu_selinux_hide_init();
     ksu_shell_su_adb_only_init();
+    ksu_avc_spoof_init();
+    ksu_hide_mounts_init();
 
     ksu_supercalls_init();
     ksu_app_profile_init();
@@ -239,6 +243,8 @@ void __exit kernelsu_exit(void)
 
     ksu_allowlist_exit();
 
+    ksu_hide_mounts_exit();
+    ksu_avc_spoof_exit();
     ksu_shell_su_adb_only_exit();
     ksu_selinux_hide_exit();
     ksu_lsm_hook_exit();
