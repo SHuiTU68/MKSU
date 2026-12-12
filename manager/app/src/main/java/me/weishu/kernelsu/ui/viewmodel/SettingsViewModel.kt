@@ -338,6 +338,10 @@ class SettingsViewModel(
     }
 
     fun setAutoJailbreak(enabled: Boolean) {
+        repo.autoJailbreak = enabled
+        _uiState.update { it.copy(autoJailbreak = enabled) }
+    }
+
     fun setAvcSpoofEnabled(enabled: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             val status = repo.setAvcSpoofEnabled(enabled)
@@ -358,9 +362,6 @@ class SettingsViewModel(
         }
     }
 
-        repo.autoJailbreak = enabled
-        _uiState.update { it.copy(autoJailbreak = enabled) }
-    }
 
     fun setUseSoftReboot(enabled: Boolean) {
         repo.useSoftReboot = enabled
