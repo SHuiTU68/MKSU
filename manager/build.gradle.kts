@@ -22,13 +22,33 @@ fun getGitCommitCount(): Int {
 
 fun getGitDescribe(): String {
     val process = Runtime.getRuntime().exec(arrayOf("git", "describe", "--tags", "--always"))
-    return process.inputStream.bufferedReader().use { it.readText().trim() }
+    val value = process.inputStream.bufferedReader().use { it.readText().trim() }
+    return if (process.waitFor() == 0 && value.isNotEmpty()) {
+        value
+    } else {
+        "v3.3.2-" + getGitCommitCount()
+    }
+}
+
+fun getGitCommitCount(): Int {
+    val process = Runtime.getRuntime().exec(arrayOf("git", "rev-list", "--count", "HEAD"))
+    return process.inputStream.bufferedReader().use { it.readText().trim().toInt() }
+}
+
+fun getGitDescribe(): String {
+    val process = Runtime.getRuntime().exec(arrayOf("git", "describe", "--tags", "--always"))
+    val value = process.inputStream.bufferedReader().use { it.readText().trim() }
+    return if (process.waitFor() == 0 && value.isNotEmpty()) {
+        value
+    } else {
+        "v3.3.2-" + getGitCommitCount()
+    }
 }
 
 fun getVersionCode(): Int {
-    return 33200
+    return 30000 + getGitCommitCount()
 }
 
 fun getVersionName(): String {
-    return "3.3.2"
+    return getGitDescribe()
 }
