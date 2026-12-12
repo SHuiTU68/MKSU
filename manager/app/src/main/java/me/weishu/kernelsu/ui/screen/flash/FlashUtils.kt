@@ -105,14 +105,16 @@ fun flashModulesSequentially(
     onStdout: (String) -> Unit,
     onStderr: (String) -> Unit
 ): FlashResult {
+    var needsReboot = false
     for (uri in uris) {
         flashModule(uri, onStdout, onStderr).apply {
+            needsReboot = needsReboot || showReboot
             if (code != 0) {
-                return FlashResult(code, err, showReboot)
+                return FlashResult(code, err, needsReboot)
             }
         }
     }
-    return FlashResult(0, "", true)
+    return FlashResult(0, "", needsReboot)
 }
 
 fun flashIt(
@@ -227,18 +229,26 @@ fun saveLog(
 private const val JAILBREAK_WARNING_COUNTDOWN = 10
 
 @Composable
+internal fun rememberJailbreakWarningCountdown(show: Boolean): Int {
+    var countdown by remember { mutableIntStateOf(JAILBREAK_WARNING_COUNTDOWN) }
+    LaunchedEffect(show) {
+        if (show) {
+            countdown = JAILBREAK_WARNING_COUNTDOWN
+            while (countdown > 0) {
+                delay(1000.milliseconds)
+                countdown--
+            }
+        }
+    }
+    return countdown
+}
+
+@Composable
 fun JailbreakFlashWarningDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var countdown by remember { mutableIntStateOf(JAILBREAK_WARNING_COUNTDOWN) }
-
-    LaunchedEffect(Unit) {
-        while (countdown > 0) {
-            delay(1000.milliseconds)
-            countdown--
-        }
-    }
+    val countdown = rememberJailbreakWarningCountdown(show = true)
 
     AlertDialog(
         onDismissRequest = onDismiss,

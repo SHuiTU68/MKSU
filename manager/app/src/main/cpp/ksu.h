@@ -24,6 +24,8 @@ bool is_safe_mode();
 
 bool is_lkm_mode();
 
+bool is_lkm_bundled();
+
 bool is_late_load_mode();
 
 bool is_manager();
@@ -52,6 +54,10 @@ int set_selinux_hide_enabled(bool enabled);
 bool is_selinux_hide_enabled();
 
 bool get_allow_list(struct ksu_new_get_allow_list_cmd *);
+
+int get_uid_policy_snapshot(struct ksu_get_uid_policy_snapshot_cmd *cmd);
+
+int get_uid_policy_event_fd(uint64_t generation);
 
 inline std::pair<int, int> legacy_get_info() {
     int32_t version = -1;

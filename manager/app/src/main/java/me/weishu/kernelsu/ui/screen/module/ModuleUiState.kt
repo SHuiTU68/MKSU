@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
+import me.weishu.kernelsu.data.registry.ExpectedFile
 import me.weishu.kernelsu.ui.component.SearchStatus
 
 sealed interface ModuleConfirmRequest {
@@ -11,6 +12,8 @@ sealed interface ModuleConfirmRequest {
         val module: Module,
         val downloadUrl: String,
         val fileName: String,
+        /** Set when the update is a registry release: size + SHA-256 are enforced. */
+        val expected: ExpectedFile? = null,
     ) : ModuleConfirmRequest
 
     data class Uninstall(
@@ -25,6 +28,8 @@ data class ModuleConfirmDialogState(
     val content: String? = null,
     val markdown: Boolean = false,
     val html: Boolean = false,
+    /** Registry-hosted content: render with JavaScript off and network locked to the registry. */
+    val restricted: Boolean = false,
     val confirm: String? = null,
     val dismiss: String? = null,
 )
@@ -42,6 +47,7 @@ sealed interface ModuleEffect {
 @Immutable
 data class ModuleUiState(
     val isRefreshing: Boolean = false,
+    // True after a successful read, including a valid empty module list.
     val hasLoaded: Boolean = false,
     val modules: List<Module> = emptyList(),
     val moduleList: List<Module> = emptyList(),
@@ -65,7 +71,7 @@ data class ModuleActions(
     val onSearchStatusChange: (SearchStatus) -> Unit,
     val onSearchTextChange: (String) -> Unit,
     val onClearSearch: () -> Unit,
-    val onRequestUpdateConfirmation: (Module, ModuleUpdateInfo) -> Unit,
+    val onRequestUpdateConfirmation: suspend (Module, ModuleUpdateInfo) -> Unit,
     val onRequestUninstallConfirmation: (Module) -> Unit,
     val onDismissConfirmRequest: () -> Unit,
     val onConfirmUpdate: (ModuleConfirmRequest.Update) -> Unit,

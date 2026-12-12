@@ -32,8 +32,8 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -143,7 +143,7 @@ fun SulogScreenMaterial(
                         val filters = SulogEventFilter.entries
                         DropdownMenuGroup(shapes = MenuDefaults.groupShapes()) {
                             filters.forEachIndexed { index, filter ->
-                                DropdownMenuItem(
+                                CheckableDropdownMenuItem(
                                     text = { Text(sulogFilterLabel(filter)) },
                                     checked = filter in state.selectedFilters,
                                     checkedLeadingIcon = {
@@ -210,12 +210,12 @@ fun SulogScreenMaterial(
                 )
             },
         ) {
-            val latestEntries = rememberUpdatedState(state.visibleEntries)
+            val latestBrowseEntries = rememberUpdatedState(state.browseEntries)
             ScrollToTopOnChange(
                 listState,
                 state.selectedFilters,
                 state.selectedFilePath,
-            ) { latestEntries.value }
+            ) { latestBrowseEntries.value }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -248,7 +248,7 @@ fun SulogScreenMaterial(
                 }
 
                 sulogEntriesSection(
-                    entries = state.visibleEntries,
+                    entries = state.browseEntries,
                     errorMessage = state.errorMessage,
                     onEntryClick = { selectedEntry = it },
                 )
@@ -344,6 +344,10 @@ private fun SulogStatusSection(
 
         "managed" -> {
             WarningCard(text = stringResource(R.string.feature_status_managed_summary))
+        }
+
+        "forced" -> {
+            WarningCard(text = stringResource(R.string.feature_status_forced_summary))
         }
 
         "supported" if !state.isSulogEnabled -> {

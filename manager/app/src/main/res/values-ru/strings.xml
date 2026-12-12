@@ -77,7 +77,11 @@
     <string name="failed_to_update_sepolicy">Не удалось обновить правила SELinux для %s</string>
     <string name="launch_app">Запустить</string>
     <string name="restart_app">Перезапустить</string>
-    <string name="require_kernel_version">Текущая версия KernelSU %1$d слишком низкая для правильной работы менеджера. Пожалуйста, обновите до версии %2$d или выше!</string>
+    <string name="home_lkm_update_available">Доступна новая версия встроенного LKM. Нажмите, чтобы обновить.</string>
+    <string name="home_lkm_custom">Пользовательский</string>
+    <string name="require_manager_version">Требуется обновить менеджер.</string>
+    <string name="require_kernel_version">Требуется обновить ядро. Нажмите, чтобы установить.</string>
+    <string name="require_kernel_version_gki">Требуется обновить ядро.</string>
     <string name="module_changelog">Список изменений</string>
     <string name="app_profile_template_import_success">Успешный импорт</string>
     <string name="app_profile_export_to_clipboard">Экспортировать в буфер обмена</string>
@@ -173,6 +177,10 @@
     <string name="color_brown">Коричневый</string>
     <string name="settings_theme_mode_light">Светлая</string>
     <string name="settings_theme_mode_dark">Тёмная</string>
+    <string name="settings_theme_pure_black">Чисто чёрный фон</string>
+    <string name="settings_theme_pure_black_summary">Использовать чисто чёрный фон в тёмном режиме</string>
+    <string name="settings_theme_group_interface">Интерфейс</string>
+    <string name="settings_theme_group_navigation">Навигация</string>
     <string name="module_repos">Репозиторий</string>
     <string name="module_repos_sort_name">Имя (А → Я)</string>
     <string name="module_repos_source_code">Исходный код</string>
