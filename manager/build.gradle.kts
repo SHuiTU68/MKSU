@@ -30,21 +30,6 @@ fun getGitDescribe(): String {
     }
 }
 
-fun getGitCommitCount(): Int {
-    val process = Runtime.getRuntime().exec(arrayOf("git", "rev-list", "--count", "HEAD"))
-    return process.inputStream.bufferedReader().use { it.readText().trim().toInt() }
-}
-
-fun getGitDescribe(): String {
-    val process = Runtime.getRuntime().exec(arrayOf("git", "describe", "--tags", "--always"))
-    val value = process.inputStream.bufferedReader().use { it.readText().trim() }
-    return if (process.waitFor() == 0 && value.isNotEmpty()) {
-        value
-    } else {
-        "v3.3.2-" + getGitCommitCount()
-    }
-}
-
 fun getVersionCode(): Int {
     return 30000 + getGitCommitCount()
 }
