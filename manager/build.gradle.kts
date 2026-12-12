@@ -31,7 +31,7 @@ fun getGitDescribe(): String {
 }
 
 fun getVersionCode(): Int {
-    return 40000 + getGitCommitCount()
+    return 30000 + getGitCommitCount()
 }
 
 fun getVersionName(): String {
