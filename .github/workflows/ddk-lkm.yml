@@ -52,7 +52,7 @@ jobs:
 
         echo "=== Building kernelsu.ko for KMI: ${{ inputs.kmi }} ==="
 
-        EXTRA_ARGS="KSU_GIT_VERSION=$(git rev-list --count HEAD) KSU_GIT_VERSION_VALID=1"
+        EXTRA_ARGS="KSU_GIT_VERSION=$(git -c safe.directory=* rev-list --count HEAD) KSU_GIT_VERSION_VALID=1"
         if [ -n "$PACKAGE_NAME" ]; then
           EXTRA_ARGS="$EXTRA_ARGS KSU_PACKAGE_NAME=$PACKAGE_NAME"
         fi
@@ -129,7 +129,7 @@ jobs:
         
         echo "=== Building x64 kernelsu.ko for KMI: ${{ inputs.kmi }} ==="
 
-        EXTRA_ARGS="KSU_GIT_VERSION=$(git rev-list --count HEAD) KSU_GIT_VERSION_VALID=1"
+        EXTRA_ARGS="KSU_GIT_VERSION=$(git -c safe.directory=* rev-list --count HEAD) KSU_GIT_VERSION_VALID=1"
         if [ -n "$PACKAGE_NAME" ]; then
           EXTRA_ARGS="$EXTRA_ARGS KSU_PACKAGE_NAME=$PACKAGE_NAME"
         fi
