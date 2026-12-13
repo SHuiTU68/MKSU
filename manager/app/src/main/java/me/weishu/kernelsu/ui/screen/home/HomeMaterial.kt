@@ -448,7 +448,6 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
             }
-            if (Natives.kernelUAPIVersion >= 8) {
             item {
                 InfoCardItem(
                     icon = Icons.Filled.Bolt,
@@ -459,7 +458,6 @@ private fun InfoCard(
                         stringResource(R.string.home_hook_mode_manual)
                     },
                 )
-            }
             }
             item {
                 InfoCardItem(
