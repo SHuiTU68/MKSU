@@ -134,7 +134,7 @@ fun HomePagerMaterial(
                 state = state,
                 actions = actions,
             )
-            InfoCard(systemInfo = state.systemInfo, isManager = state.isManager)
+            InfoCard(systemInfo = state.systemInfo)
             SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(
                 Modifier.height(
@@ -392,7 +392,6 @@ private fun SupportLinks(
 @Composable
 private fun InfoCard(
     systemInfo: SystemInfo,
-    isManager: Boolean,
     modifier: Modifier = Modifier,
 ) {
     @Composable
@@ -449,7 +448,7 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
             }
-            if (isManager) {
+            if (Natives.kernelUAPIVersion >= 8) {
             item {
                 InfoCardItem(
                     icon = Icons.Filled.Bolt,
@@ -566,7 +565,7 @@ private fun HomeScreenPreviewContent(
                 ),
                 actions = actions
             )
-            InfoCard(previewSystemInfo.copy(selinuxStatus = selinuxStatus), isManager = true)
+            InfoCard(previewSystemInfo.copy(selinuxStatus = selinuxStatus))
             SupportLinks(onOpenUrl = {})
         }
     }
