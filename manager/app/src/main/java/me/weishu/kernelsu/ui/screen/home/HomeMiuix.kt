@@ -557,6 +557,15 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
                 InfoText(
+                    icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
+                    title = stringResource(R.string.home_hook_mode),
+                    content = if (Natives.hasTracepointHook()) {
+                        stringResource(R.string.home_hook_mode_tracepoint)
+                    } else {
+                        stringResource(R.string.home_hook_mode_manual)
+                    },
+                )
+                InfoText(
                     icon = MiuixIcons.Symbol.PhoneBackupRestore.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_device_model),
                     content = systemInfo.deviceModel,
