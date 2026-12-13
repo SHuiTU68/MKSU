@@ -186,8 +186,8 @@ KSU_PACKAGE_NAME ?= io.github.a13e300.mksu
 else
 KSU_PACKAGE_NAME ?= io.github.a13e300.mksu.pr
 endif
-KSU_EXPECTED_SIZE ?= 0x0571
-KSU_EXPECTED_HASH ?= 02cbd33c11066fe0f1849f990a99189c61fc7ac4348698e05e4ed69d66f73c61
+KSU_EXPECTED_SIZE ?= 0x0366
+KSU_EXPECTED_HASH ?= c35758c3e197234a305714ab95a63529fdf64fffc072d42f2df5e1c92d2b303d
 
 $(info -- KernelSU Manager package name: $(KSU_PACKAGE_NAME))
 $(info -- KernelSU Manager signature size: $(KSU_EXPECTED_SIZE))
