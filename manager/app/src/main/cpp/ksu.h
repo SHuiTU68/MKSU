@@ -31,6 +31,7 @@ bool is_late_load_mode();
 bool is_manager();
 
 bool is_pr_build();
+bool has_tracepoint_hook();
 
 using p_key_t = char[KSU_MAX_PACKAGE_NAME];
 

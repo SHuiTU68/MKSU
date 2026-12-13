@@ -150,6 +150,14 @@ bool is_manager() {
     return legacy_get_info().first > 0;
 }
 
+bool has_tracepoint_hook() {
+    auto info = get_info();
+    if (info.version > 0) {
+        return (info.flags & KSU_GET_INFO_FLAG_HOOK_TRACEPOINT) != 0;
+    }
+    return false;
+}
+
 bool is_pr_build() {
     auto info = get_info();
     if (info.version > 0) {

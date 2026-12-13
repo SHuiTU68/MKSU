@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeveloperBoard
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Fingerprint
@@ -446,6 +447,19 @@ private fun InfoCard(
                     label = stringResource(R.string.home_kernel),
                     content = systemInfo.kernelVersion,
                 )
+            }
+            if (Natives.isManager) {
+                item {
+                    InfoCardItem(
+                        icon = Icons.Filled.Bolt,
+                        label = stringResource(R.string.home_hook_mode),
+                        content = if (Natives.hasTracepointHook) {
+                            stringResource(R.string.home_hook_mode_tracepoint)
+                        } else {
+                            stringResource(R.string.home_hook_mode_manual)
+                        },
+                    )
+                }
             }
             item {
                 InfoCardItem(

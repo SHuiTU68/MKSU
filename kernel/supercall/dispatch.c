@@ -68,6 +68,9 @@ static int do_get_info(void __user *arg)
 #if KSU_IS_PR_BUILD
     cmd.flags |= KSU_GET_INFO_FLAG_PR_BUILD;
 #endif
+#ifdef CONFIG_HAVE_SYSCALL_TRACEPOINTS
+    cmd.flags |= KSU_GET_INFO_FLAG_HOOK_TRACEPOINT;
+#endif
     cmd.features = KSU_FEATURE_MAX;
     cmd.uapi_version = KERNEL_SU_UAPI_VERSION;
 
@@ -98,6 +101,9 @@ static int do_get_info_legacy(void __user *arg)
     }
 #if KSU_IS_PR_BUILD
     cmd.flags |= KSU_GET_INFO_FLAG_PR_BUILD;
+#endif
+#ifdef CONFIG_HAVE_SYSCALL_TRACEPOINTS
+    cmd.flags |= KSU_GET_INFO_FLAG_HOOK_TRACEPOINT;
 #endif
     cmd.features = KSU_FEATURE_MAX;
 

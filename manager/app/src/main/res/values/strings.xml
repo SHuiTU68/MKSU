@@ -380,4 +380,7 @@
     <string name="settings_avc_spoof_summary">Rewrite the su domain in SELinux denial logs as priv_app</string>
     <string name="settings_hide_mounts">Hide mount records</string>
     <string name="settings_hide_mounts_summary">Hide module mounts from /proc/self/mounts and mountinfo</string>
+    <string name="home_hook_mode">Hook mode</string>
+    <string name="home_hook_mode_tracepoint">Tracepoint</string>
+    <string name="home_hook_mode_manual">Manual</string>
 </resources>

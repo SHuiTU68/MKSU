@@ -13,7 +13,8 @@
 // 5: add EVENT_SERVICES with a start/skip result
 // 6: add KSU_IOCTL_LOOKUP_SYMBOLS and KSU_GET_INFO_FLAG_PREINIT; modules.rc and preinit may live under /metadata/vold/ksu
 // 7: UID policy snapshots and change notifications
-static const __u32 KERNEL_SU_UAPI_VERSION = 7;
+// 8: report hook backend (KSU_GET_INFO_FLAG_HOOK_TRACEPOINT)
+static const __u32 KERNEL_SU_UAPI_VERSION = 8;
 
 /* Magic numbers for reboot hook to install fd */
 static const __u32 KSU_INSTALL_MAGIC1 = 0xDEADBEEF;
@@ -35,6 +36,8 @@ static const __u32 KSU_GET_INFO_FLAG_PR_BUILD = (1U << 3);
 static const __u32 KSU_GET_INFO_FLAG_BUNDLED = (1U << 4);
 /* The preinit runner will run module preinit actions on boot */
 static const __u32 KSU_GET_INFO_FLAG_PREINIT = (1U << 5);
+/* Syscalls are hooked through the sys_enter tracepoint (otherwise manual hook) */
+static const __u32 KSU_GET_INFO_FLAG_HOOK_TRACEPOINT = (1U << 6);
 
 struct ksu_get_info_cmd {
     __u32 version; /* Output: KERNEL_SU_VERSION */

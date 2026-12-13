@@ -130,6 +130,8 @@ object Natives {
     val managerUAPIVersion: Int
         external get
 
+    external fun hasTracepointHook(): Boolean
+
     fun isFullFeatured(): Boolean {
         return isManager && kernelUAPIVersion == managerUAPIVersion && rootAvailable()
     }

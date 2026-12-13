@@ -370,4 +370,7 @@
     <string name="script_param_below_min">不能小于 %d</string>
     <string name="script_param_above_max">不能大于 %d</string>
     <string name="script_param_invalid">无效的值</string>
+    <string name="home_hook_mode">钩子方式</string>
+    <string name="home_hook_mode_tracepoint">Tracepoint</string>
+    <string name="home_hook_mode_manual">手动</string>
 </resources>
