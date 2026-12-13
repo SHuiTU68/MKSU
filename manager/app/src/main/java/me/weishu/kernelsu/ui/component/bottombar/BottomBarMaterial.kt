@@ -54,7 +54,7 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState, floating: Boolean =
         Triple(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings)
     )
 
-    val bar = @Composable { barContentColor: Color ->
+    val bar: @Composable (Color) -> Unit = { barContentColor ->
         ShortNavigationBar(
             containerColor = Color.Transparent,
             contentColor = barContentColor,
