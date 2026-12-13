@@ -453,7 +453,7 @@ private fun InfoCard(
                     InfoCardItem(
                         icon = Icons.Filled.Bolt,
                         label = stringResource(R.string.home_hook_mode),
-                        content = if (Natives.hasTracepointHook) {
+                        content = if (Natives.hasTracepointHook()) {
                             stringResource(R.string.home_hook_mode_tracepoint)
                         } else {
                             stringResource(R.string.home_hook_mode_manual)
