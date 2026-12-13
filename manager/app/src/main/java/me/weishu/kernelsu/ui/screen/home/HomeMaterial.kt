@@ -134,7 +134,7 @@ fun HomePagerMaterial(
                 state = state,
                 actions = actions,
             )
-            InfoCard(systemInfo = state.systemInfo)
+            InfoCard(systemInfo = state.systemInfo, isManager = state.isManager)
             SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(
                 Modifier.height(
@@ -392,6 +392,7 @@ private fun SupportLinks(
 @Composable
 private fun InfoCard(
     systemInfo: SystemInfo,
+    isManager: Boolean,
     modifier: Modifier = Modifier,
 ) {
     @Composable
@@ -448,6 +449,7 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
             }
+            if (isManager) {
             item {
                 InfoCardItem(
                     icon = Icons.Filled.Bolt,
@@ -458,6 +460,7 @@ private fun InfoCard(
                         stringResource(R.string.home_hook_mode_manual)
                     },
                 )
+            }
             }
             item {
                 InfoCardItem(
