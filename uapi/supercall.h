@@ -14,7 +14,7 @@
 // 6: add KSU_IOCTL_LOOKUP_SYMBOLS and KSU_GET_INFO_FLAG_PREINIT; modules.rc and preinit may live under /metadata/vold/ksu
 // 7: UID policy snapshots and change notifications
 // 8: report hook backend (KSU_GET_INFO_FLAG_HOOK_TRACEPOINT)
-static const __u32 KERNEL_SU_UAPI_VERSION = 8;
+static const __u32 KERNEL_SU_UAPI_VERSION = 7;
 
 /* Magic numbers for reboot hook to install fd */
 static const __u32 KSU_INSTALL_MAGIC1 = 0xDEADBEEF;
