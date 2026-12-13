@@ -448,18 +448,16 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
             }
-            if (Natives.isManager) {
-                item {
-                    InfoCardItem(
-                        icon = Icons.Filled.Bolt,
-                        label = stringResource(R.string.home_hook_mode),
-                        content = if (Natives.hasTracepointHook()) {
-                            stringResource(R.string.home_hook_mode_tracepoint)
-                        } else {
-                            stringResource(R.string.home_hook_mode_manual)
-                        },
-                    )
-                }
+            item {
+                InfoCardItem(
+                    icon = Icons.Filled.Bolt,
+                    label = stringResource(R.string.home_hook_mode),
+                    content = if (Natives.hasTracepointHook()) {
+                        stringResource(R.string.home_hook_mode_tracepoint)
+                    } else {
+                        stringResource(R.string.home_hook_mode_manual)
+                    },
+                )
             }
             item {
                 InfoCardItem(
