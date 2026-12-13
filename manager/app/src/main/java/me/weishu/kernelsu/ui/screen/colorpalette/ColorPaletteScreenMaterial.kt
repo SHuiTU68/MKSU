@@ -308,7 +308,7 @@ fun ColorPaletteScreenMaterial(
                                 checked = uiState.enableNavigationBadge,
                                 onCheckedChange = actions.onSetEnableNavigationBadge
                             )
-                        }
+                        },
                         {
                             SegmentedSwitchItem(
                                 icon = Icons.Rounded.Layers,
