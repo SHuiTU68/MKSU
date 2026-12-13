@@ -373,4 +373,5 @@
     <string name="home_hook_mode">钩子方式</string>
     <string name="home_hook_mode_tracepoint">Tracepoint</string>
     <string name="home_hook_mode_manual">手动</string>
+    <string name="settings_floating_bottom_bar_summary">底栏悬浮在内容之上，并启用背景模糊</string>
 </resources>
