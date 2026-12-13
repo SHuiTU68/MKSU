@@ -471,7 +471,7 @@ fun MainScreen(
                             mode = pagerMode,
                             enabled = isFullFeatured,
                         )
-                        .then(if (enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier),
+                        .then(if (uiMode == UiMode.Miuix && enableFloatingBottomBar && isRuntimeShaderSupported()) Modifier.layerBackdrop(backdrop) else Modifier),
                     state = mainPagerState.pagerState,
                     beyondViewportPageCount = if (contentReady) 3 else 0,
                     overscrollEffect = null,
