@@ -3,8 +3,7 @@ package me.weishu.kernelsu.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,12 +13,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsControllerCompat
 import me.weishu.kernelsu.ui.webui.MonetColorsProvider
 
-private val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp),
+private val Md3PlusShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
@@ -51,11 +50,10 @@ fun MaterialKernelSUTheme(
 
     val animatedColorScheme = colorScheme.animateAsState()
 
-    MaterialExpressiveTheme(
+    MaterialTheme(
         colorScheme = animatedColorScheme,
-        motionScheme = MotionScheme.expressive(),
-        shapes = ExpressiveShapes,
-        typography = ExpressiveTypography,
+        shapes = Md3PlusShapes,
+        typography = Md3PlusTypography,
         content = {
             MonetColorsProvider.UpdateCss(colorScheme)
             content()
