@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.LocalUiMode
+import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SegmentedColumn
 import me.weishu.kernelsu.ui.component.material.SegmentedSwitchItem
@@ -34,6 +36,14 @@ import me.weishu.kernelsu.ui.viewmodel.SettingsViewModel
 
 @Composable
 fun FeatureSettingsScreen() {
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> FeatureSettingsMiuixScreen()
+        UiMode.Material -> FeatureSettingsMaterialScreen()
+    }
+}
+
+@Composable
+private fun FeatureSettingsMaterialScreen() {
     val navigator = LocalNavigator.current
     val viewModel = viewModel<SettingsViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
