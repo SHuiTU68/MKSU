@@ -107,6 +107,12 @@ enum Commands {
         command: Profile,
     },
 
+    /// Manage the dynamic manager signature
+    DynamicManager {
+        #[command(subcommand)]
+        command: DynamicManager,
+    },
+
     /// Manage kernel features
     Feature {
         #[command(subcommand)]
@@ -428,6 +434,22 @@ enum Profile {
 }
 
 #[derive(clap::Subcommand, Debug)]
+enum DynamicManager {
+    /// Show the registered dynamic manager
+    Get,
+    /// Register a dynamic manager manually
+    Set {
+        size: u32,
+        hash: String,
+        package: String,
+    },
+    /// Register the manager from an installed APK path
+    SetApk { apk: String },
+    /// Remove the dynamic manager
+    Clear,
+}
+
+#[derive(clap::Subcommand, Debug)]
 enum Feature {
     /// Get feature value and support status
     Get {
@@ -698,6 +720,18 @@ pub fn run() -> Result<()> {
             Profile::SetTemplate { id, template } => crate::profile::set_template(&id, template),
             Profile::DeleteTemplate { id } => crate::profile::delete_template(&id),
             Profile::ListTemplates => crate::profile::list_templates(),
+        },
+
+        Commands::DynamicManager { command } => match command {
+            DynamicManager::Get => {
+                crate::dynamic_manager::get_cli();
+                Ok(())
+            }
+            DynamicManager::Set { size, hash, package } => {
+                crate::dynamic_manager::set(size, &hash, &package)
+            }
+            DynamicManager::SetApk { apk } => crate::dynamic_manager::set_apk(&apk),
+            DynamicManager::Clear => crate::dynamic_manager::clear(),
         },
 
         Commands::Feature { command } => match command {
