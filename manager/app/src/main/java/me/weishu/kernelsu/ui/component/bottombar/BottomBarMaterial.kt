@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -119,6 +120,7 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState, floating: Boolean =
         contentAlignment = Alignment.Center
     ) {
         Surface(
+            modifier = Modifier.fillMaxWidth(),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 2.dp,
@@ -141,8 +143,9 @@ fun BottomBarMaterial(navigationBadge: NavigationBadgeState, floating: Boolean =
                     CompositionLocalProvider(LocalContentColor provides itemColor) {
                         Column(
                             modifier = Modifier
+                                .weight(1f)
                                 .height(56.dp)
-                                .defaultMinSize(minWidth = 76.dp)
+                                .clip(CircleShape)
                                 .background(
                                     color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                                     shape = CircleShape,
