@@ -56,6 +56,7 @@ kernelsu-objs += supercall/supercall.o
 
 kernelsu-objs += feature/adb_root.o
 kernelsu-objs += feature/avc_spoof.o
+kernelsu-objs += feature/dynamic_manager.o
 kernelsu-objs += feature/hide_mounts.o
 
 kernelsu-objs += feature/selinux_hide.o
