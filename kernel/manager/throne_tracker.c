@@ -14,6 +14,7 @@
 #include "policy/uid_policy.h"
 #include "manager/apk_sign.h"
 #include "klog.h" // IWYU pragma: keep
+#include "feature/dynamic_manager.h"
 #include "manager/manager_identity.h"
 #include "manager/throne_tracker.h"
 
@@ -54,12 +55,25 @@ static void crown_manager(const char *apk, struct list_head *uid_data)
     struct list_head *list = (struct list_head *)uid_data;
     struct uid_data *np;
 
+    struct uid_data *found = NULL;
+
     list_for_each_entry (np, list, list) {
-        if (strncmp(np->package, KSU_PACKAGE_NAME, KSU_MAX_PACKAGE_NAME) == 0) {
-            pr_info("Crowning manager: uid=%d\n", np->uid);
-            ksu_set_manager_appid(np->uid);
+        if (ksu_dynamic_manager_package_matches(np->package)) {
+            found = np;
             break;
         }
+    }
+    if (!found) {
+        list_for_each_entry (np, list, list) {
+            if (strncmp(np->package, KSU_PACKAGE_NAME, KSU_MAX_PACKAGE_NAME) == 0) {
+                found = np;
+                break;
+            }
+        }
+    }
+    if (found) {
+        pr_info("Crowning manager: uid=%d\n", found->uid);
+        ksu_set_manager_appid(found->uid);
     }
 }
 
@@ -98,7 +112,8 @@ static bool maybe_manager_apk_dir(const char *path)
     }
 
     // pkg is `<real package>`
-    return strncmp(pkg, KSU_PACKAGE_NAME, sizeof(KSU_PACKAGE_NAME)) == 0;
+    return strncmp(pkg, KSU_PACKAGE_NAME, sizeof(KSU_PACKAGE_NAME)) == 0 ||
+           ksu_dynamic_manager_package_matches(pkg);
 }
 
 static FILLDIR_RETURN_TYPE my_actor(struct dir_context *ctx, const char *name, int namelen, loff_t off, u64 ino,
@@ -316,9 +331,17 @@ void track_throne(bool prune_only)
     uid_t manager_package_uid = KSU_INVALID_APPID;
     bool need_rescan = false;
     list_for_each_entry (np, &uid_list, list) {
-        if (strcmp(np->package, KSU_PACKAGE_NAME) == 0) {
+        if (ksu_dynamic_manager_package_matches(np->package)) {
             manager_package_uid = np->uid;
             break;
+        }
+    }
+    if (manager_package_uid == KSU_INVALID_APPID) {
+        list_for_each_entry (np, &uid_list, list) {
+            if (strcmp(np->package, KSU_PACKAGE_NAME) == 0) {
+                manager_package_uid = np->uid;
+                break;
+            }
         }
     }
 
