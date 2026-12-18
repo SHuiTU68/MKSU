@@ -373,7 +373,7 @@
     <string name="home_hook_mode">钩子方式</string>
     <string name="home_hook_mode_tracepoint">Tracepoint</string>
     <string name="home_hook_mode_manual">手动</string>
-    <string name="settings_floating_bottom_bar_summary">底栏悬浮在内容之上，并启用背景模糊</string>
+    <string name="settings_floating_bottom_bar_summary">底栏悬浮在内容之上</string>
     <string name="settings_features">功能设置</string>
     <string name="settings_features_summary">AVC 伪装、隐藏挂载记录与 SELinux 隐藏</string>
     <string name="settings_avc_spoof">AVC 日志伪装</string>
