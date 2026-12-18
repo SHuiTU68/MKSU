@@ -7,13 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -136,26 +129,6 @@ fun FeatureSettingsMiuixScreen() {
                             checked = uiState.isHideMountsEnabled,
                             onCheckedChange = viewModel::setHideMountsEnabled,
                             enabled = uiState.hideMountsStatus == "supported"
-                        )
-                        val dynContext = LocalContext.current
-                        val dynScope = rememberCoroutineScope()
-                        var dynEnabled by remember { mutableStateOf<Boolean?>(null) }
-                        LaunchedEffect(Unit) { dynEnabled = isDynamicManagerConfigured() }
-                        SwitchPreference(
-                            title = stringResource(id = R.string.dynamic_manager),
-                            summary = if (dynEnabled == true) {
-                                stringResource(id = R.string.dynamic_manager_enabled_summary)
-                            } else {
-                                stringResource(id = R.string.dynamic_manager_summary)
-                            },
-                            checked = dynEnabled == true,
-                            onCheckedChange = { checked ->
-                                dynEnabled = checked
-                                dynScope.launch {
-                                    setDynamicManagerEnabled(dynContext, checked)
-                                    dynEnabled = isDynamicManagerConfigured()
-                                }
-                            }
                         )
                     }
                 }

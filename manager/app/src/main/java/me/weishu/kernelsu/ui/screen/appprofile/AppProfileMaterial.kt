@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
@@ -136,6 +137,7 @@ fun AppProfileScreenMaterial(
             affectedApps = state.appGroup.apps,
             onViewTemplate = actions.onViewTemplate,
             onManageTemplate = actions.onManageTemplate,
+            onSetDynamicManager = actions.onSetDynamicManager,
             onProfileChange = actions.onProfileChange,
         )
     }
@@ -157,6 +159,7 @@ private fun AppProfileInner(
     affectedApps: List<SuperUserViewModel.AppInfo> = emptyList(),
     onViewTemplate: (id: String) -> Unit = {},
     onManageTemplate: () -> Unit = {},
+    onSetDynamicManager: () -> Unit = {},
     onProfileChange: (Natives.Profile) -> Unit,
 ) {
     val isRootGranted = !isSpecialApp && profile.allowSu
@@ -234,6 +237,19 @@ private fun AppProfileInner(
                         title = stringResource(id = R.string.superuser),
                         checked = isRootGranted,
                         onCheckedChange = { onProfileChange(profile.copy(allowSu = it)) },
+                    )
+                }
+                add {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.dynamic_manager)) },
+                        supportingContent = {
+                            Text(
+                                stringResource(R.string.dynamic_manager_set_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        leadingContent = { Icon(Icons.Filled.Sync, null) },
+                        onClick = onSetDynamicManager,
                     )
                 }
                 add {

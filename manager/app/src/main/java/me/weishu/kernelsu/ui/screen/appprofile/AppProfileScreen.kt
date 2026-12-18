@@ -22,6 +22,8 @@ import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
+import me.weishu.kernelsu.ui.screen.settings.isRootManagerApk
+import me.weishu.kernelsu.ui.screen.settings.setDynamicManagerApk
 import me.weishu.kernelsu.ui.util.forceStopApp
 import me.weishu.kernelsu.ui.util.getSepolicy
 import me.weishu.kernelsu.ui.util.launchApp
@@ -75,6 +77,9 @@ fun AppProfileScreen(uid: Int) {
     val failToUpdateAppProfile = stringResource(R.string.failed_to_update_app_profile).format(primaryAppInfo.label)
     val failToUpdateSepolicy = stringResource(R.string.failed_to_update_sepolicy).format(primaryAppInfo.label)
     val suNotAllowed = stringResource(R.string.su_not_allowed).format(primaryAppInfo.label)
+    val dynamicManagerSet = stringResource(R.string.dynamic_manager_set_success).format(primaryAppInfo.label)
+    val dynamicManagerNotManager = stringResource(R.string.dynamic_manager_not_manager).format(primaryAppInfo.label)
+    val dynamicManagerFailed = stringResource(R.string.dynamic_manager_set_failed).format(primaryAppInfo.label)
 
     fun showMessage(message: String) {
         scope.launch {
@@ -106,6 +111,17 @@ fun AppProfileScreen(uid: Int) {
         },
         onManageTemplate = {
             navigator.push(Route.AppProfileTemplate)
+        },
+        onSetDynamicManager = {
+            scope.launch {
+                if (!isRootManagerApk(primaryAppInfo.packageInfo)) {
+                    showMessage(dynamicManagerNotManager)
+                } else if (setDynamicManagerApk(primaryAppInfo.packageInfo)) {
+                    showMessage(dynamicManagerSet)
+                } else {
+                    showMessage(dynamicManagerFailed)
+                }
+            }
         },
         onProfileChange = { updatedProfile ->
             scope.launch {

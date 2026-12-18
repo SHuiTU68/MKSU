@@ -79,6 +79,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
 import top.yukonga.miuix.kmp.icon.symbol.ContactsCircle
 import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
 import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -149,7 +150,8 @@ fun AppProfileScreenMiuix(
                         affectedApps = state.appGroup.apps,
                         onViewTemplate = actions.onViewTemplate,
                         onManageTemplate = actions.onManageTemplate,
-                        onProfileChange = actions.onProfileChange,
+                        onSetDynamicManager = actions.onSetDynamicManager,
+            onProfileChange = actions.onProfileChange,
                     )
                     Spacer(
                         Modifier.height(
@@ -179,6 +181,7 @@ private fun AppProfileInner(
     affectedApps: List<SuperUserViewModel.AppInfo> = emptyList(),
     onViewTemplate: (id: String) -> Unit = {},
     onManageTemplate: () -> Unit = {},
+    onSetDynamicManager: () -> Unit = {},
     onProfileChange: (Natives.Profile) -> Unit,
 ) {
     val isRootGranted = !isSpecialApp && profile.allowSu
@@ -318,6 +321,18 @@ private fun AppProfileInner(
                     onCheckedChange = { onProfileChange(profile.copy(allowSu = it)) },
                 )
             }
+        }
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 12.dp),
+        ) {
+            ArrowPreference(
+                title = stringResource(R.string.dynamic_manager),
+                summary = stringResource(R.string.dynamic_manager_set_hint),
+                onClick = onSetDynamicManager,
+            )
         }
 
         val initialRootMode = if (profile.rootUseDefault) {
