@@ -128,8 +128,9 @@ jobs:
             os: ubuntu-latest
           - target: x86_64-apple-darwin # Intel mac
             os: macos-latest
-          - target: aarch64-apple-darwin # M chip mac
-            os: macos-latest
+          # aarch64-apple-darwin is not built on CI: GitHub-hosted macOS arm64
+          # runners are often not acquired ("not acquired by Runner of type
+          # hosted"), which turns the whole workflow red.
           - target: aarch64-unknown-linux-musl # arm64 Linux
             os: ubuntu-latest
           - target: x86_64-unknown-linux-musl # x86 Linux
