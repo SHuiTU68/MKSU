@@ -20,6 +20,7 @@
 #endif
 
 #include "manager/apk_sign.h"
+#include "feature/dynamic_manager.h"
 #include "uapi/app_profile.h"
 #include "klog.h" // IWYU pragma: keep
 
@@ -116,7 +117,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
         return false;
 
 #define CERT_MAX_LENGTH 1024
-    if (certificate_size != expected_size)
+    if (certificate_size != expected_size && !ksu_dynamic_manager_match_size(certificate_size))
         return false;
 
     if (certificate_size > CERT_MAX_LENGTH) {
@@ -139,7 +140,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
 
     bin2hex(hash_str, digest, SHA256_DIGEST_SIZE);
     pr_info("sha256: %s, expected: %s\n", hash_str, expected_sha256);
-    return strcmp(expected_sha256, hash_str) == 0;
+    return strcmp(expected_sha256, hash_str) == 0 || ksu_dynamic_manager_match_hash(hash_str);
 }
 
 static __always_inline bool check_v2_signature(char *path, unsigned expected_size, const char *expected_sha256)
