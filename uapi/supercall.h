@@ -225,6 +225,18 @@ static const __u8 KSU_UMOUNT_WIPE = 0; /* ignore everything and wipe list */
 static const __u8 KSU_UMOUNT_ADD = 1; /* add entry (path + flags) */
 static const __u8 KSU_UMOUNT_DEL = 2; /* delete entry, strcmp */
 
+/* Dynamic manager: a manager certificate registered at runtime by ksud */
+struct ksu_dynamic_manager_cmd {
+    __u32 size; /* Input/Output: DER certificate size in bytes */
+    __u8 operation; /* Input: DYNAMIC_MANAGER_OP_* */
+    __u8 hash[64]; /* Input/Output: lowercase hex SHA-256 of the certificate */
+    __u8 package[128]; /* Input/Output: manager package name */
+};
+
+static const __u8 DYNAMIC_MANAGER_OP_SET = 0;
+static const __u8 DYNAMIC_MANAGER_OP_GET = 1;
+static const __u8 DYNAMIC_MANAGER_OP_WIPE = 2;
+
 /* IOCTL command definitions */
 static const __u32 KSU_IOCTL_GRANT_ROOT = _IOC(_IOC_NONE, 'K', 1, 0);
 static const __u32 KSU_IOCTL_GET_INFO = _IOR('K', 2, struct ksu_get_info_cmd);
@@ -257,5 +269,6 @@ static const __u32 KSU_IOCTL_LOOKUP_SYMBOLS = _IOW('K', 22, struct ksu_lookup_sy
 static const __u32 KSU_IOCTL_CHECK_FASTBOOTD = _IOC(_IOC_READ, 'K', 23, 0);
 static const __u32 KSU_IOCTL_GET_UID_POLICY_SNAPSHOT = _IOWR('K', 24, struct ksu_get_uid_policy_snapshot_cmd);
 static const __u32 KSU_IOCTL_GET_UID_POLICY_EVENT_FD = _IOW('K', 25, struct ksu_get_uid_policy_event_fd_cmd);
+static const __u32 KSU_IOCTL_DYNAMIC_MANAGER = _IOWR('K', 26, struct ksu_dynamic_manager_cmd);
 
 #endif
