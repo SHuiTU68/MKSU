@@ -380,4 +380,7 @@
     <string name="settings_avc_spoof_summary">将 SELinux 拒绝日志中的 su 域改写为 priv_app</string>
     <string name="settings_hide_mounts">隐藏挂载记录</string>
     <string name="settings_hide_mounts_summary">在 /proc/self/mounts 与 mountinfo 中隐藏模块挂载</string>
+    <string name="dynamic_manager">动态管理器</string>
+    <string name="dynamic_manager_summary">把当前管理器的签名注册为内核动态管理器</string>
+    <string name="dynamic_manager_enabled_summary">已启用：当前管理器已注册为动态管理器</string>
 </resources>
