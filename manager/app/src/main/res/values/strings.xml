@@ -386,4 +386,7 @@
     <string name="settings_floating_bottom_bar_summary">Float the navigation bar above the content</string>
     <string name="settings_features">Feature settings</string>
     <string name="settings_features_summary">AVC log spoof, hide mount records and SELinux hide</string>
+    <string name="dynamic_manager">Dynamic manager</string>
+    <string name="dynamic_manager_summary">Register the current manager certificate as the kernel dynamic manager</string>
+    <string name="dynamic_manager_enabled_summary">Enabled: the current manager is registered as dynamic manager</string>
 </resources>
