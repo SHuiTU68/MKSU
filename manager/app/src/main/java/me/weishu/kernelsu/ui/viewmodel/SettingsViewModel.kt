@@ -42,6 +42,7 @@ class SettingsViewModel(
             val pagerInterceptionMode = repo.pagerInterceptionMode
             val enableBlur = repo.enableBlur
             val enableFloatingBottomBar = repo.enableFloatingBottomBar
+            val enableMaterialFloatingBottomBar = repo.enableMaterialFloatingBottomBar
             val enableNavigationBadge = repo.enableNavigationBadge
             val pageScale = repo.pageScale
             val moduleDescriptionMaxLines = repo.moduleDescriptionMaxLines
@@ -109,6 +110,7 @@ class SettingsViewModel(
                     pagerInterceptionMode = pagerInterceptionMode,
                     enableBlur = enableBlur,
                     enableFloatingBottomBar = enableFloatingBottomBar,
+                    enableMaterialFloatingBottomBar = enableMaterialFloatingBottomBar,
                     enableNavigationBadge = enableNavigationBadge,
                     pageScale = pageScale,
                     moduleDescriptionMaxLines = moduleDescriptionMaxLines,
@@ -255,6 +257,11 @@ class SettingsViewModel(
     fun setEnableFloatingBottomBar(enabled: Boolean) {
         repo.enableFloatingBottomBar = enabled
         _uiState.update { it.copy(enableFloatingBottomBar = enabled) }
+    }
+
+    fun setEnableMaterialFloatingBottomBar(enabled: Boolean) {
+        repo.enableMaterialFloatingBottomBar = enabled
+        _uiState.update { it.copy(enableMaterialFloatingBottomBar = enabled) }
     }
 
     fun setEnableNavigationBadge(enabled: Boolean) {
