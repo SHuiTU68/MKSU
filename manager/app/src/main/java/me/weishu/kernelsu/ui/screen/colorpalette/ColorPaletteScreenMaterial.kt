@@ -314,8 +314,8 @@ fun ColorPaletteScreenMaterial(
                                 icon = Icons.Rounded.Layers,
                                 title = stringResource(id = R.string.settings_floating_bottom_bar),
                                 summary = stringResource(id = R.string.settings_floating_bottom_bar_summary),
-                                checked = uiState.enableFloatingBottomBar,
-                                onCheckedChange = actions.onSetEnableFloatingBottomBar
+                                checked = uiState.enableMaterialFloatingBottomBar,
+                                onCheckedChange = actions.onSetEnableMaterialFloatingBottomBar
                             )
                         }
                     )
