@@ -465,3 +465,52 @@ pub fn set_ksu_no_new_privs() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+pub fn dynamic_manager_set(size: u32, hash: &str, package: &str) -> Result<()> {
+    let mut cmd = ksu_uapi::ksu_dynamic_manager_cmd {
+        size,
+        operation: ksu_uapi::DYNAMIC_MANAGER_OP_SET,
+        hash: [0u8; 64],
+        package: [0u8; 128],
+    };
+    let hb = hash.as_bytes();
+    let pb = package.as_bytes();
+    if hb.len() != 64 {
+        bail!("dynamic manager hash must be 64 hex chars");
+    }
+    if pb.is_empty() || pb.len() >= 128 {
+        bail!("dynamic manager package name is empty or too long");
+    }
+    cmd.hash.copy_from_slice(hb);
+    cmd.package[..pb.len()].copy_from_slice(pb);
+    ksuctl(ksu_uapi::KSU_IOCTL_DYNAMIC_MANAGER, &raw mut cmd)?;
+    Ok(())
+}
+
+pub fn dynamic_manager_get() -> Result<(u32, String, String)> {
+    let mut cmd = ksu_uapi::ksu_dynamic_manager_cmd {
+        size: 0,
+        operation: ksu_uapi::DYNAMIC_MANAGER_OP_GET,
+        hash: [0u8; 64],
+        package: [0u8; 128],
+    };
+    ksuctl(ksu_uapi::KSU_IOCTL_DYNAMIC_MANAGER, &raw mut cmd)?;
+    let hash = String::from_utf8_lossy(&cmd.hash)
+        .trim_end_matches('\0')
+        .to_string();
+    let package = String::from_utf8_lossy(&cmd.package)
+        .trim_end_matches('\0')
+        .to_string();
+    Ok((cmd.size, hash, package))
+}
+
+pub fn dynamic_manager_clear() -> Result<()> {
+    let mut cmd = ksu_uapi::ksu_dynamic_manager_cmd {
+        size: 0,
+        operation: ksu_uapi::DYNAMIC_MANAGER_OP_WIPE,
+        hash: [0u8; 64],
+        package: [0u8; 128],
+    };
+    ksuctl(ksu_uapi::KSU_IOCTL_DYNAMIC_MANAGER, &raw mut cmd)?;
+    Ok(())
+}
