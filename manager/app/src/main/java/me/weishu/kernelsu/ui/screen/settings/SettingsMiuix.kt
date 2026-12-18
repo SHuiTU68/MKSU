@@ -127,6 +127,11 @@ fun SettingPagerMiuix(
                             summary = stringResource(id = R.string.settings_theme_summary),
                             onClick = actions.onOpenTheme
                         )
+                        ArrowPreference(
+                            title = stringResource(id = R.string.settings_features),
+                            summary = stringResource(id = R.string.settings_features_summary),
+                            onClick = actions.onOpenFeatureSettings
+                        )
                     }
 
                     KsuIsValid {
@@ -184,48 +189,6 @@ fun SettingPagerMiuix(
                                 enabled = uiState.kernelUmountStatus == "supported",
                                 checked = uiState.isKernelUmountEnabled,
                                 onCheckedChange = actions.onSetKernelUmountEnabled
-                            )
-
-                            val selinuxHideSummary = when (uiState.selinuxHideStatus) {
-                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                                else -> stringResource(id = R.string.settings_selinux_hide_summary)
-                            }
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_selinux_hide),
-                                summary = selinuxHideSummary,
-                                enabled = uiState.selinuxHideStatus == "supported",
-                                checked = uiState.isSelinuxHideEnabled,
-                                onCheckedChange = actions.onSetSelinuxHideEnabled
-                            )
-
-                            val avcSpoofSummary = when (uiState.avcSpoofStatus) {
-                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                                else -> stringResource(id = R.string.settings_avc_spoof_summary)
-                            }
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_avc_spoof),
-                                summary = avcSpoofSummary,
-                                enabled = uiState.avcSpoofStatus == "supported",
-                                checked = uiState.isAvcSpoofEnabled,
-                                onCheckedChange = actions.onSetAvcSpoofEnabled
-                            )
-
-                            val hideMountsSummary = when (uiState.hideMountsStatus) {
-                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                                else -> stringResource(id = R.string.settings_hide_mounts_summary)
-                            }
-                            SwitchPreference(
-                                title = stringResource(id = R.string.settings_hide_mounts),
-                                summary = hideMountsSummary,
-                                enabled = uiState.hideMountsStatus == "supported",
-                                checked = uiState.isHideMountsEnabled,
-                                onCheckedChange = actions.onSetHideMountsEnabled
                             )
 
                             val sulogSummary = when (uiState.sulogStatus) {
