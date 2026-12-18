@@ -727,9 +727,11 @@ pub fn run() -> Result<()> {
                 crate::dynamic_manager::get_cli();
                 Ok(())
             }
-            DynamicManager::Set { size, hash, package } => {
-                crate::dynamic_manager::set(size, &hash, &package)
-            }
+            DynamicManager::Set {
+                size,
+                hash,
+                package,
+            } => crate::dynamic_manager::set(size, &hash, &package),
             DynamicManager::SetApk { apk } => crate::dynamic_manager::set_apk(&apk),
             DynamicManager::Clear => crate::dynamic_manager::clear(),
         },

@@ -98,7 +98,7 @@ fn package_from_apk_path(apk: &str) -> Result<String> {
                 .ok_or_else(|| anyhow!("invalid apk path"))?,
         )
         .ok_or_else(|| anyhow!("invalid apk path"))?;
-    let pkg = dir.rsplit_once('-').map_or(dir, |(p, _)| p);
+    let pkg = dir.rsplit_once('-').map_or(*dir, |(p, _)| p);
     if pkg.is_empty() {
         return Err(anyhow!("cannot parse package name from path: {apk}"));
     }
