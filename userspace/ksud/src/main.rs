@@ -20,6 +20,7 @@ mod cli;
 mod cli_non_android;
 #[cfg(target_os = "android")]
 mod debug;
+#[cfg(target_os = "android")]
 mod dynamic_manager;
 mod defs;
 #[cfg(target_os = "android")]

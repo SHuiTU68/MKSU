@@ -4,11 +4,10 @@
 
 use anyhow::{anyhow, Result};
 use log::warn;
-use serde::{Deserialize, Serialize};
 
 use crate::{apk_sign, defs, ksucalls};
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Config {
     pub size: u32,
     pub hash: String,
@@ -16,7 +15,35 @@ pub struct Config {
 }
 
 fn config_path() -> String {
-    format!("{}dynamic_manager.json", defs::WORKING_DIR)
+    format!("{}dynamic_manager.conf", defs::WORKING_DIR)
+}
+
+/// Plain-text config, one `key=value` per line:
+/// `size=262`, `hash=<64 hex>`, `package=<pkg>`.
+fn render(cfg: &Config) -> String {
+    format!(
+        "size={}\nhash={}\npackage={}\n",
+        cfg.size, cfg.hash, cfg.package
+    )
+}
+
+fn parse(text: &str) -> Option<Config> {
+    let mut cfg = Config::default();
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("size=") {
+            cfg.size = v.trim().parse().ok()?;
+        } else if let Some(v) = line.strip_prefix("hash=") {
+            cfg.hash = v.trim().to_string();
+        } else if let Some(v) = line.strip_prefix("package=") {
+            cfg.package = v.trim().to_string();
+        }
+    }
+    if cfg.size == 0 || cfg.hash.is_empty() || cfg.package.is_empty() {
+        None
+    } else {
+        Some(cfg)
+    }
 }
 
 pub fn get() -> Result<Option<Config>> {
@@ -40,7 +67,7 @@ fn persist(cfg: &Config) -> Result<()> {
     if let Some(dir) = std::path::Path::new(&path).parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(&path, serde_json::to_string_pretty(cfg)?)?;
+    std::fs::write(&path, render(cfg))?;
     Ok(())
 }
 
@@ -96,14 +123,13 @@ pub fn booted_load() {
     let Ok(s) = std::fs::read_to_string(&path) else {
         return;
     };
-    match serde_json::from_str::<Config>(&s) {
-        Ok(cfg) if cfg.size > 0 => {
+    match parse(&s) {
+        Some(cfg) => {
             if let Err(e) = apply(cfg.size, &cfg.hash, &cfg.package) {
                 warn!("dynamic manager: failed to apply saved config: {e:#}");
             }
         }
-        Ok(_) => {}
-        Err(e) => warn!("dynamic manager: invalid saved config: {e}"),
+        None => warn!("dynamic manager: invalid saved config"),
     }
 }
 
