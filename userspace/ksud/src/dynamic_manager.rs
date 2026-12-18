@@ -2,7 +2,7 @@
 //! at runtime.  The kernel accepts this signature in addition to the static
 //! manager compiled into the kernel.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use log::warn;
 
 use crate::{apk_sign, defs, ksucalls};
@@ -93,9 +93,12 @@ fn package_from_apk_path(apk: &str) -> Result<String> {
         .position(|p| *p == "base.apk")
         .ok_or_else(|| anyhow!("cannot find base.apk in path: {apk}"))?;
     let dir = parts
-        .get(idx.checked_sub(1).ok_or_else(|| anyhow!("invalid apk path"))?)
+        .get(
+            idx.checked_sub(1)
+                .ok_or_else(|| anyhow!("invalid apk path"))?,
+        )
         .ok_or_else(|| anyhow!("invalid apk path"))?;
-    let pkg = dir.rsplit_once('-').map(|(p, _)| p).unwrap_or(dir);
+    let pkg = dir.rsplit_once('-').map_or(dir, |(p, _)| p);
     if pkg.is_empty() {
         return Err(anyhow!("cannot parse package name from path: {apk}"));
     }
