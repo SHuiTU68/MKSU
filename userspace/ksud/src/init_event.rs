@@ -39,6 +39,9 @@ pub fn on_post_fs_data() -> Result<()> {
 
     ksucalls::report_post_fs_data();
 
+    // Restore the dynamic manager signature registered before reboot
+    crate::dynamic_manager::booted_load();
+
     if ksucalls::check_kernel_fastbootd() && request_fastbootd_reboot() {
         return Ok(());
     }
