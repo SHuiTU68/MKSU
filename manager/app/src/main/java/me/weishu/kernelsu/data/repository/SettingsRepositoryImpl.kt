@@ -94,6 +94,10 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getBoolean("enable_floating_bottom_bar", false)
         set(value) = prefs.edit { putBoolean("enable_floating_bottom_bar", value) }
 
+    override var enableMaterialFloatingBottomBar: Boolean
+        get() = prefs.getBoolean("enable_material_floating_bottom_bar", false)
+        set(value) = prefs.edit { putBoolean("enable_material_floating_bottom_bar", value) }
+
 
     override var enableNavigationBadge: Boolean
         get() = prefs.getBoolean("enable_navigation_badge", true)
