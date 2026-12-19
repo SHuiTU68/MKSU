@@ -24,6 +24,9 @@
 #include "infra/file_wrapper.h"
 #include "selinux/selinux.h"
 #include "hook/syscall_hook.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 #include "feature/adb_root.h"
 #include "feature/avc_spoof.h"
 #include "feature/hide_mounts.h"
@@ -150,7 +153,15 @@ int __init kernelsu_init(void)
         return ret;
     }
 
+#ifdef CONFIG_KSU_SUSFS
+    susfs_init();
+#endif
+#ifdef CONFIG_KSU_HOOK_SUSFS_INLINE
+    if (ksu_syscall_table_init())
+        pr_warn("SUSFS inline: sys_call_table unavailable\n");
+#else
     ksu_syscall_hook_init();
+#endif
 
     // Block modules early, before vendor modules are loaded in second stage.
     ksu_module_blacklist_init();
@@ -182,8 +193,12 @@ int __init kernelsu_init(void)
         ksu_allowlist_init();
         ksu_load_allow_list();
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
         ksu_stop_ksud_execve_hook();
+#endif
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
         ksu_syscall_hook_manager_init();
+#endif
 
         ksu_throne_tracker_init();
         ksu_observer_init();
@@ -200,7 +215,9 @@ int __init kernelsu_init(void)
         }
 
     } else {
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
         ksu_syscall_hook_manager_init();
+#endif
 
         ksu_allowlist_init();
 
@@ -224,7 +241,9 @@ int __init kernelsu_init(void)
 void __exit kernelsu_exit(void)
 {
     // Phase 1: Stop all hooks first to prevent new callbacks
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     ksu_syscall_hook_manager_exit();
+#endif
 
     ksu_supercalls_exit();
 

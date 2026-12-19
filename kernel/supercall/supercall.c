@@ -23,10 +23,12 @@ struct ksu_driver_context {
     unsigned long permissions;
 };
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 struct ksu_install_fd_tw {
     struct callback_head cb;
     int __user *outp;
 };
+#endif
 
 static int anon_ksu_release(struct inode *inode, struct file *filp)
 {
@@ -99,6 +101,7 @@ bool ksu_is_su_session_fd(const struct file *filp)
     return context && (context->permissions & KSU_DRIVER_PERMISSION_SU_SESSION);
 }
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 static void ksu_install_fd_tw_func(struct callback_head *cb)
 {
     struct ksu_install_fd_tw *tw = container_of(cb, struct ksu_install_fd_tw, cb);
@@ -112,7 +115,9 @@ static void ksu_install_fd_tw_func(struct callback_head *cb)
 
     kfree(tw);
 }
+#endif
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
 {
     struct pt_regs *real_regs = PT_REAL_REGS(regs);
@@ -144,8 +149,11 @@ static struct kprobe reboot_kp = {
     .pre_handler = reboot_handler_pre,
 };
 
+#endif
+
 void __init ksu_supercalls_init(void)
 {
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     int rc;
 
     ksu_supercall_dump_commands();
@@ -156,10 +164,15 @@ void __init ksu_supercalls_init(void)
     } else {
         pr_info("reboot kprobe registered successfully\n");
     }
+#else
+    ksu_supercall_dump_commands();
+#endif
 }
 
 void __exit ksu_supercalls_exit(void)
 {
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     unregister_kprobe(&reboot_kp);
+#endif
     ksu_supercall_cleanup_state();
 }

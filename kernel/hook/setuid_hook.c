@@ -21,8 +21,18 @@
 #include "hook/tp_marker.h"
 #include "feature/kernel_umount.h"
 
+#ifdef CONFIG_KSU_HOOK_SUSFS_INLINE
+int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+{
+    uid_t old_uid = current_uid().val;
+    uid_t new_uid = ruid;
+
+    (void)euid;
+    (void)suid;
+#else
 int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
 {
+#endif
     // we rely on the fact that zygote always call setresuid(3) with same uids
 
     if (unlikely(is_uid_manager(new_uid))) {

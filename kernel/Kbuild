@@ -7,8 +7,10 @@ kernelsu-objs += feature/sucompat.o
 
 kernelsu-objs += hook/lsm_hook.o
 kernelsu-objs += hook/setuid_hook.o
+ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 kernelsu-objs += hook/syscall_event_bridge.o
 kernelsu-objs += hook/syscall_hook_manager.o
+endif
 kernelsu-objs += hook/tp_marker.o
 ifeq ($(CONFIG_ARM64),y)
 kernelsu-objs += hook/arm64/patch_memory.o
@@ -61,6 +63,10 @@ kernelsu-objs += feature/hide_mounts.o
 
 kernelsu-objs += feature/selinux_hide.o
 kernelsu-objs += feature/shell_su_adb_only.o
+
+ifeq ($(CONFIG_KSU_HOOK_SUSFS_INLINE),y)
+kernelsu-objs += extension/susfs.o
+endif
 
 ifdef KBUILD_EXTMOD
 ifeq ($(CONFIG_KSU_DISABLE_MANAGER),y)

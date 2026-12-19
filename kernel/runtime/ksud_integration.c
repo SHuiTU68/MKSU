@@ -467,6 +467,7 @@ static void ksu_install_rc_hook(struct file *file)
     file->f_op = &fops_proxy;
 }
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 static void ksu_handle_sys_read(unsigned int fd, char __user **buf_ptr, size_t *count_ptr)
 {
     struct file *file = fget(fd);
@@ -474,6 +475,32 @@ static void ksu_handle_sys_read(unsigned int fd, char __user **buf_ptr, size_t *
         return;
     }
     ksu_install_rc_hook(file);
+    fput(file);
+}
+#endif
+
+void ksu_handle_init_rc_read(unsigned int fd)
+{
+    struct file *file = fget(fd);
+
+    if (!file) {
+        return;
+    }
+    ksu_install_rc_hook(file);
+    fput(file);
+}
+
+void ksu_handle_init_rc_fstat(int fd, loff_t *size)
+{
+    struct file *file = fget(fd);
+
+    if (!file)
+        return;
+    if (is_init_rc(file)) {
+        pr_info("stat init.rc");
+        load_module_rc_once();
+        *size += ksu_rc_len + module_rc_len;
+    }
     fput(file);
 }
 
@@ -588,6 +615,7 @@ void ksu_execveat_hook_ksud(const struct pt_regs *regs)
     ksu_execve_hook_ksud_common(filename_user, argv_user);
 }
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
 static long (*orig_sys_read)(const struct pt_regs *regs);
 static long ksu_sys_read(const struct pt_regs *regs)
 {
@@ -639,6 +667,8 @@ static long ksu_sys_fstat(const struct pt_regs *regs)
     return ret;
 }
 
+#endif
+
 static int input_handle_event_handler_pre(struct kprobe *p, struct pt_regs *regs)
 {
     unsigned int *type = (unsigned int *)&PT_REGS_PARM2(regs);
@@ -659,8 +689,10 @@ static void do_stop_input_hook(struct work_struct *work)
 
 static void stop_init_rc_hook()
 {
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     ksu_syscall_table_unhook(__NR_read);
     ksu_syscall_table_unhook(__NR_fstat);
+#endif
     pr_info("unregister init_rc syscall hook\n");
 }
 
@@ -679,8 +711,10 @@ void __init ksu_ksud_init()
 {
     int ret;
 
+#ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     ksu_syscall_table_hook(__NR_read, ksu_sys_read, &orig_sys_read);
     ksu_syscall_table_hook(__NR_fstat, ksu_sys_fstat, &orig_sys_fstat);
+#endif
 
     ret = register_kprobe(&input_event_kp);
     pr_info("ksud: input_event_kp: %d\n", ret);
