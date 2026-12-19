@@ -205,7 +205,6 @@ static int do_check_safemode(void __user *arg)
     return 0;
 }
 
-
 static int do_dynamic_manager(void __user *arg)
 {
     struct ksu_dynamic_manager_cmd cmd;
