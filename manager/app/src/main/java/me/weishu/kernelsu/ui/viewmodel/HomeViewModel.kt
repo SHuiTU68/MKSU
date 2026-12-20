@@ -37,11 +37,11 @@ class HomeViewModel(
         const val UPDATE_RETRY_INTERVAL_MILLIS = 5 * 60 * 1_000L
     }
 
-    private val _uiState = MutableStateFlow(buildState())
-    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
-
     @Volatile
     private var metamodule: String = ""
+
+    private val _uiState = MutableStateFlow(buildState())
+    val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
         refreshMetamodule()
