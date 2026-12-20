@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
@@ -71,6 +72,7 @@ import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.ui.util.contrastRatio
 import me.weishu.kernelsu.ui.component.couix.LingdongRow
+import me.weishu.kernelsu.ui.component.couix.LocalLingdongState
 import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
@@ -96,12 +98,23 @@ fun SegmentedColumn(
 ) {
     if (content.isEmpty()) return
 
-    val lingdong = LocalEnableLingdongContinuation.current
+    val lingdongState = LocalLingdongState.current
     CouiListGroup(modifier, title, footer) {
         content.forEachIndexed { index, itemContent ->
             LingdongRow {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (index > 0 && !lingdong) CouiDivider(startIndent = couiDividerStartIndent)
+                    if (index > 0) {
+                        val state = lingdongState
+                        if (state == null) {
+                            CouiDivider(startIndent = couiDividerStartIndent)
+                        } else {
+                            // Dividers fade out while rows separate into their own cards.
+                            CouiDivider(
+                                Modifier.graphicsLayer { alpha = 1f - state.energy.coerceIn(0f, 1f) },
+                                startIndent = couiDividerStartIndent,
+                            )
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalCouiItemEdges provides couiGroupItemEdges(index == 0, index == content.lastIndex),
                         content = itemContent,
@@ -143,7 +156,7 @@ fun SegmentedColumn(
 
     val firstVisible = entries.indexOfFirst { it.visible }
     val lastVisible = entries.indexOfLast { it.visible }
-    val lingdong = LocalEnableLingdongContinuation.current
+    val lingdongState = LocalLingdongState.current
     CouiListGroup(modifier, title, footer) {
         entries.forEachIndexed { index, entry ->
             key(entry.key) {
@@ -154,7 +167,16 @@ fun SegmentedColumn(
                 ) {
                     LingdongRow {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (firstVisible >= 0 && index > firstVisible && !lingdong) CouiDivider()
+                            if (firstVisible >= 0 && index > firstVisible) {
+                                val state = lingdongState
+                                if (state == null) {
+                                    CouiDivider()
+                                } else {
+                                    CouiDivider(
+                                        Modifier.graphicsLayer { alpha = 1f - state.energy.coerceIn(0f, 1f) },
+                                    )
+                                }
+                            }
                             CompositionLocalProvider(
                                 LocalCouiItemEdges provides couiGroupItemEdges(index == firstVisible, index == lastVisible),
                                 content = entry.content,

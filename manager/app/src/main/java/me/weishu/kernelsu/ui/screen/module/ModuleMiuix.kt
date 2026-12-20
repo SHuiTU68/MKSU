@@ -93,6 +93,8 @@ import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
 import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
@@ -653,6 +655,7 @@ private fun ModuleList(
 ) {
     val loadingDialog = rememberLoadingDialog()
     val scope = rememberCoroutineScope()
+    LingdongHost(listState = listState) {
     LazyColumn(
         state = listState,
         modifier = modifier.focusRestorer().fillMaxHeight(),
@@ -706,8 +709,9 @@ private fun ModuleList(
                 )
             }
 
-            content()
+            LingdongRow(card = false) { content() }
         }
+    }
     }
 }
 

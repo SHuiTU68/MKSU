@@ -55,6 +55,8 @@ import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
 import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
@@ -238,8 +240,9 @@ fun SuperUserPagerMiuix(
                 refreshTexts = refreshTexts,
                 contentPadding = contentPadding,
             ) {
-                LazyColumn(
-                    state = lazyListState,
+                LingdongHost(listState = lazyListState) {
+                    LazyColumn(
+                        state = lazyListState,
                     modifier = Modifier
                         .fillMaxHeight()
                         .scrollEndHaptic()
@@ -279,6 +282,7 @@ fun SuperUserPagerMiuix(
                     item {
                         Spacer(Modifier.height(bottomInnerPadding))
                     }
+                }
                 }
             }
         }
@@ -392,6 +396,7 @@ private fun SimpleAppItem(
     app: AppInfo,
     matched: Boolean = false,
 ) {
+    LingdongRow(card = false) {
     Row {
         Box(
             modifier = Modifier
@@ -422,6 +427,7 @@ private fun SimpleAppItem(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -447,6 +453,7 @@ private fun GroupItem(
             if (userId != 0) add(StatusMeta("USER $userId", bg, fg))
         }
     }
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .padding(horizontal = 12.dp)
@@ -521,5 +528,6 @@ private fun GroupItem(
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )
         }
+    }
     }
 }

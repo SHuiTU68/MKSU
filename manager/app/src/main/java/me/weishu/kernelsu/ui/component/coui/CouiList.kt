@@ -68,7 +68,7 @@ internal fun CouiListGroup(
     content: @Composable () -> Unit,
 ) {
     val colors = CouiPageDefaults.themeColors(CouiTheme.isDark)
-    val lingdong = me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation.current
+    val lingdongState = me.weishu.kernelsu.ui.component.couix.LocalLingdongState.current
     Group(
         // The page supplies section spacing, including the margins built into Group.
         modifier = modifier.layout { measurable, constraints ->
@@ -82,9 +82,15 @@ internal fun CouiListGroup(
         },
         title = title,
         footer = footer,
-        // Lingdong mode draws one rounded card per row (see LingdongRow), so the
-        // group container itself must stay transparent.
-        colors = if (lingdong) colors.copy(card = Color.Transparent) else colors,
+        // While a Lingdong scroll is in flight the group container fades out and each
+        // row fades in its own rounded card (see LingdongRow), so the taper reveals
+        // real gaps. At rest the original grouped-card look stays intact.
+        colors = if (lingdongState != null) {
+            val energy = lingdongState.energy.coerceIn(0f, 1f)
+            colors.copy(card = colors.card.copy(alpha = colors.card.alpha * (1f - energy)))
+        } else {
+            colors
+        },
     ) {
         CompositionLocalProvider(LocalCouiListSurface provides true, content = content)
     }

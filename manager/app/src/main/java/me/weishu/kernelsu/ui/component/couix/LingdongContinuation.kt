@@ -38,7 +38,7 @@ import kotlin.math.exp
  * taper is driven by scroll speed and springs back to normal once the scroll settles.
  */
 @Stable
-private class LingdongState {
+internal class LingdongState {
     var energy by mutableFloatStateOf(0f)
     var direction by mutableFloatStateOf(1f)
     var viewportTop by mutableFloatStateOf(0f)
@@ -49,7 +49,7 @@ private class LingdongLocation {
     var centerY: Float = 0f
 }
 
-private val LocalLingdongState = staticCompositionLocalOf<LingdongState?> { null }
+internal val LocalLingdongState = staticCompositionLocalOf<LingdongState?> { null }
 
 private const val MAX_TAPER = 0.88f
 private const val MIN_SCALE = 0.05f
@@ -132,10 +132,15 @@ fun LingdongHost(
 /**
  * Wraps a single list row so that it takes part in [LingdongHost]'s taper when enabled and stays
  * a plain composable otherwise.
+ *
+ * With [card] (COUI lists) the row fades in its own rounded card surface as the scroll energy
+ * rises, while the group container fades out (see CouiListGroup). At rest the original grouped
+ * card is untouched, so turning the effect on does not change the idle appearance.
  */
 @Composable
 fun LingdongRow(
     modifier: Modifier = Modifier,
+    card: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val state = LocalLingdongState.current
@@ -164,13 +169,17 @@ fun LingdongRow(
                         val taper = if (state.direction > 0f) progress else 1f - progress
                         scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
                     }
-                }
-                // With the COUI Group container made transparent the row itself
-                // carries the card surface, clipped to its rounded shape, so the
-                // horizontal taper reveals real gaps between rows.
-                .clip(CouiPageDefaults.shape)
-                .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
+                },
         ) {
+            if (card) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = state.energy.coerceIn(0f, 1f) }
+                        .clip(CouiPageDefaults.shape)
+                        .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
+                )
+            }
             content()
         }
     }
