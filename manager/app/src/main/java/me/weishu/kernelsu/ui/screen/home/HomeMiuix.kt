@@ -52,6 +52,8 @@ import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
 import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
+import me.weishu.kernelsu.ui.component.couix.CouixGroup
+import me.weishu.kernelsu.ui.component.couix.CouixItem
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.rebootlistpopup.RebootListPopupMiuix
@@ -453,33 +455,23 @@ private fun SupportLinks(
 ) {
     val learnMoreUrl = stringResource(R.string.home_learn_kernelsu_url)
 
-    Card(modifier = modifier) {
-        ArrowPreference(
-            title = stringResource(R.string.home_support_title),
-            summary = stringResource(R.string.home_support_content),
-            startAction = {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.Favorites.toImageVector(weight = SymbolWeights.Medium),
-                    contentDescription = stringResource(R.string.home_support_title),
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { onOpenUrl("https://patreon.com/weishu") },
-        )
-        ArrowPreference(
-            title = stringResource(R.string.home_learn_kernelsu),
-            summary = stringResource(R.string.home_click_to_learn_kernelsu),
-            startAction = {
-                Icon(
-                    imageVector = MiuixIcons.Symbol.BookCourseSchedule.toImageVector(weight = SymbolWeights.Medium),
-                    contentDescription = stringResource(R.string.home_learn_kernelsu),
-                    modifier = Modifier.padding(end = 6.dp),
-                    tint = colorScheme.onBackground,
-                )
-            },
-            onClick = { onOpenUrl(learnMoreUrl) },
-        )
+    CouixGroup(modifier = modifier) {
+        item {
+            CouixItem(
+                title = stringResource(R.string.home_support_title),
+                summary = stringResource(R.string.home_support_content),
+                icon = MiuixIcons.Symbol.Favorites.toImageVector(weight = SymbolWeights.Medium),
+                onClick = { onOpenUrl("https://patreon.com/weishu") },
+            )
+        }
+        item {
+            CouixItem(
+                title = stringResource(R.string.home_learn_kernelsu),
+                summary = stringResource(R.string.home_click_to_learn_kernelsu),
+                icon = MiuixIcons.Symbol.BookCourseSchedule.toImageVector(weight = SymbolWeights.Medium),
+                onClick = { onOpenUrl(learnMoreUrl) },
+            )
+        }
     }
 }
 
@@ -489,44 +481,6 @@ private fun InfoCard(
     modifier: Modifier = Modifier,
     isManager: Boolean = false,
 ) {
-    @Composable
-    fun InfoText(
-        icon: ImageVector,
-        title: String,
-        content: String,
-        bottomPadding: Dp = 24.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = bottomPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                modifier = Modifier
-                    .padding(end = 12.dp)
-                    .size(24.dp),
-                tint = colorScheme.onSurface,
-            )
-            Column {
-                Text(
-                    text = title,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
-                )
-                Text(
-                    text = content,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    color = colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-
     val selinuxDisplay = when (systemInfo.selinuxStatus) {
         "Enforcing" -> stringResource(R.string.selinux_status_enforcing)
         "Permissive" -> stringResource(R.string.selinux_status_permissive)
@@ -545,61 +499,71 @@ private fun InfoCard(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                InfoText(
+        CouixGroup(modifier = Modifier.fillMaxWidth()) {
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.Tags.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_manager_version),
-                    content = systemInfo.managerVersion,
+                    summary = systemInfo.managerVersion,
                 )
-                InfoText(
+            }
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.Processor.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_kernel),
-                    content = systemInfo.kernelVersion,
+                    summary = systemInfo.kernelVersion,
                 )
-                if (isManager) {
-                    InfoText(
+            }
+            if (isManager) {
+                item {
+                    CouixItem(
                         icon = Icons.Filled.Bolt,
                         title = stringResource(R.string.home_hook_mode),
-                        content = if (Natives.hasTracepointHook()) {
+                        summary = if (Natives.hasTracepointHook()) {
                             stringResource(R.string.home_hook_mode_tracepoint)
                         } else {
                             stringResource(R.string.home_hook_mode_manual)
                         },
                     )
                 }
-                if (systemInfo.metamodule.isNotEmpty()) {
-                    InfoText(
+            }
+            if (systemInfo.metamodule.isNotEmpty()) {
+                item {
+                    CouixItem(
                         icon = Icons.Filled.Security,
                         title = stringResource(R.string.home_metamodule),
-                        content = systemInfo.metamodule,
+                        summary = systemInfo.metamodule,
                     )
                 }
-                InfoText(
+            }
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.PhoneBackupRestore.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_device_model),
-                    content = systemInfo.deviceModel,
+                    summary = systemInfo.deviceModel,
                 )
-                InfoText(
+            }
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.FingerprintFacePassword.toImageVector(weight = SymbolWeights.Regular),
                     title = stringResource(R.string.home_fingerprint),
-                    content = systemInfo.fingerprint,
-                    bottomPadding = 0.dp,
+                    summary = systemInfo.fingerprint,
                 )
             }
         }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                InfoText(
+        CouixGroup(modifier = Modifier.fillMaxWidth()) {
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_selinux_status),
-                    content = selinuxDisplay,
+                    summary = selinuxDisplay,
                 )
-                InfoText(
+            }
+            item {
+                CouixItem(
                     icon = MiuixIcons.Symbol.Filter.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_seccomp_status),
-                    content = seccompDisplay,
-                    bottomPadding = 0.dp,
+                    summary = seccompDisplay,
                 )
             }
         }
