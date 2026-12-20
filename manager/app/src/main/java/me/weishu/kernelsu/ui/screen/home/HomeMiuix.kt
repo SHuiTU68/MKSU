@@ -562,6 +562,13 @@ private fun InfoCard(
                         stringResource(R.string.home_hook_mode_manual)
                     },
                 )
+                if (systemInfo.metamodule.isNotEmpty()) {
+                    InfoText(
+                        icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
+                        title = stringResource(R.string.home_metamodule),
+                        content = systemInfo.metamodule,
+                    )
+                }
                 InfoText(
                     icon = MiuixIcons.Symbol.PhoneBackupRestore.toImageVector(weight = SymbolWeights.Medium),
                     title = stringResource(R.string.home_device_model),

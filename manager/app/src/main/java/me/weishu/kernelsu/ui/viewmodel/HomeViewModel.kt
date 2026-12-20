@@ -14,6 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.Natives
+import kotlinx.coroutines.runBlocking
+import me.weishu.kernelsu.data.repository.ModuleRepositoryImpl
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.getKernelVersion
@@ -75,6 +77,11 @@ class HomeViewModel(
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
+        val metamodule = if (isManager) runCatching {
+            runBlocking { ModuleRepositoryImpl().getModules() }
+        }.getOrNull()?.getOrNull()?.firstOrNull { it.enabled && it.metamodule }
+            ?.let { if (it.version.isNotBlank()) "${it.name} ${it.version}" else it.name }
+            ?: "" else ""
 
         return HomeUiState(
             kernelVersion = kernelVersion,
@@ -103,6 +110,7 @@ class HomeViewModel(
                 seccompStatus = runCatching {
                     Os.prctl(21 /* PR_GET_SECCOMP */, 0, 0, 0, 0)
                 }.getOrDefault(-1),
+                metamodule = metamodule,
             ),
         )
     }

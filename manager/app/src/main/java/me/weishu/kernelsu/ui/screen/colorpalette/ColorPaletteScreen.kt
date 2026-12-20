@@ -51,6 +51,7 @@ fun ColorPaletteScreen() {
         onSetEnableBlur = viewModel::setEnableBlur,
         onSetEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
         onSetEnableMaterialFloatingBottomBar = viewModel::setEnableMaterialFloatingBottomBar,
+        onSetCouiTheme = viewModel::setCouiTheme,
         onSetEnableNavigationBadge = viewModel::setEnableNavigationBadge,
         onSetEnablePredictiveBack = {
             viewModel.setEnablePredictiveBack(it)

@@ -118,11 +118,7 @@ android {
         }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-        }
-    }
+    // KSU_LOCAL_PREBUILT_NATIVE: use prebuilt libs in src/main/jniLibs (skip CMake)
 
     dependenciesInfo {
         includeInApk = false
@@ -236,6 +232,7 @@ dependencies {
     implementation(libs.miuix.preference)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.glass)
+    implementation(libs.coui.material3)
 
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp)

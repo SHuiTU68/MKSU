@@ -1,6 +1,8 @@
 package me.weishu.kernelsu
 
 import android.app.Application
+import com.itos.coui.material3.CouiMaterial3Style
+import com.itos.coui.theme.Coui
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.UserManager
@@ -46,6 +48,7 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
 
     override fun onCreate() {
         super.onCreate()
+        Coui.initialize(defaultStyle = CouiMaterial3Style())
         ksuApp = this
 
         if (!isUserUnlocked()) {

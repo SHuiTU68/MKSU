@@ -5,114 +5,278 @@
  * to the root solution (module mounts under /data/adb, magisk/zygisk dirs),
  * so module mounts do not leak to app processes.
  *
- * Implemented with kretprobes on the show helpers: the entry handler decides
- * whether the mount must be hidden and remembers the seq_file position, the
- * return handler rewinds the seq_file to that position, discarding whatever
- * the helper printed.
+ * Implemented by patching the proc mount files: the `open` handler of the
+ * three proc_mount* file_operations is replaced with a wrapper that swaps the
+ * seq_file show callback for a filtering one.  The filtering show callback
+ * remembers the seq_file position before calling the original helper and
+ * rewinds it when the just-printed record must be hidden.  Unlike the old
+ * kretprobe based implementation this does not depend on kprobes or on the
+ * architecture's pt_regs layout.
  */
 #include <linux/cred.h>
 #include <linux/dcache.h>
+#include <linux/err.h>
 #include <linux/fs.h>
 #include <linux/init.h>
-#include <linux/kprobes.h>
+#include <linux/kernel.h>
 #include <linux/limits.h>
 #include <linux/mount.h>
-#include <linux/namei.h>
+#include <linux/mutex.h>
 #include <linux/path.h>
-#include <linux/ptrace.h>
+#include <linux/printk.h>
+#include <linux/rwsem.h>
+#include <linux/sched.h>
 #include <linux/seq_file.h>
-#include <linux/slab.h>
 #include <linux/string.h>
-#include <linux/version.h>
-#include <asm/ptrace.h>
 
-#include "arch.h"
 #include "klog.h" // IWYU pragma: keep
+#include "feature/kernel_umount.h"
+#include "hook/patch_memory.h"
+#include "infra/symbol_resolver.h"
 #include "policy/allowlist.h"
 #include "policy/feature.h"
 
 #include "hide_mounts.h"
 
-static bool hide_mounts_enabled = false;
+typedef int (*hide_mounts_open_fn)(struct inode *, struct file *);
+typedef int (*hide_mounts_show_fn)(struct seq_file *, struct vfsmount *);
 
-#if defined(__aarch64__) && IS_ENABLED(CONFIG_KPROBES)
-struct hide_mount_ctx {
-    struct seq_file *m;
-    size_t count;
-    bool hide;
+struct hide_mounts_proc_mounts {
+    struct mnt_namespace *ns;
+    struct path root;
+    hide_mounts_show_fn show;
 };
 
-static char lower_ascii(char c)
+enum hide_mounts_format {
+    HIDE_MOUNTS_FORMAT_MOUNTS,
+    HIDE_MOUNTS_FORMAT_MOUNTINFO,
+    HIDE_MOUNTS_FORMAT_MOUNTSTATS,
+};
+
+struct hide_mounts_hook {
+    const char *name;
+    struct file_operations *ops;
+    hide_mounts_show_fn original_show;
+    hide_mounts_show_fn filtered_show;
+    hide_mounts_open_fn *open_slot;
+    hide_mounts_open_fn original_open;
+    bool patched;
+};
+
+static DEFINE_MUTEX(hide_mounts_mutex);
+static bool hide_mounts_enabled;
+static struct hide_mounts_hook hide_mounts_hooks[3];
+
+static int __nocfi hide_mounts_call_show(hide_mounts_show_fn show, struct seq_file *m, struct vfsmount *mnt)
 {
-    if (c >= 'A' && c <= 'Z') {
-        return c + ('a' - 'A');
-    }
-    return c;
+    return show(m, mnt);
 }
 
-static bool text_has_marker(const char *text, size_t len, const char *marker)
+static int __nocfi hide_mounts_call_open(hide_mounts_open_fn open, struct inode *inode, struct file *file)
 {
-    size_t marker_len = strlen(marker);
-    size_t i, j;
-
-    if (!marker_len || marker_len > len) {
-        return false;
-    }
-    for (i = 0; i + marker_len <= len; i++) {
-        for (j = 0; j < marker_len; j++) {
-            if (lower_ascii(text[i + j]) != lower_ascii(marker[j])) {
-                break;
-            }
-        }
-        if (j == marker_len) {
-            return true;
-        }
-    }
-    return false;
+    return open(inode, file);
 }
 
-static bool path_is_sensitive(const char *path)
+static bool hide_mounts_char_equal(char a, char b)
+{
+    if (a >= 'A' && a <= 'Z')
+        a += 'a' - 'A';
+    if (b >= 'A' && b <= 'Z')
+        b += 'a' - 'A';
+    return a == b;
+}
+
+static bool hide_mounts_has_marker(const char *text, size_t len)
 {
     static const char *const markers[] = {
-        "/data/adb", "/adb/", "magisk", "zygisk", "kernelsu", "debug_ramdisk",
+        "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk",
     };
-    size_t len = strlen(path);
-    int i;
+    unsigned int i;
 
-    for (i = 0; i < (int)ARRAY_SIZE(markers); i++) {
-        if (text_has_marker(path, len, markers[i])) {
-            return true;
+    for (i = 0; i < ARRAY_SIZE(markers); i++) {
+        size_t marker_len = strlen(markers[i]);
+        size_t pos;
+
+        if (!marker_len || marker_len > len)
+            continue;
+        for (pos = 0; pos + marker_len <= len; pos++) {
+            size_t j;
+
+            for (j = 0; j < marker_len; j++) {
+                if (!hide_mounts_char_equal(text[pos + j], markers[i][j]))
+                    break;
+            }
+            if (j == marker_len)
+                return true;
         }
     }
     return false;
 }
 
-static bool mount_should_hide(struct vfsmount *mnt)
+static bool hide_mounts_has_root_marker(struct vfsmount *mnt)
 {
-    struct path path;
-    char *buf;
-    char *p;
-    bool hide = false;
+    char path[512];
+    char *root;
 
-    if (!mnt || !mnt->mnt_root || IS_ROOT(mnt->mnt_root)) {
+    if (!mnt || !mnt->mnt_root || IS_ROOT(mnt->mnt_root))
         return false;
+
+    root = dentry_path_raw(mnt->mnt_root, path, sizeof(path));
+    return !IS_ERR(root) && hide_mounts_has_marker(root, strlen(root));
+}
+
+static const char *hide_mounts_token(const char *p, const char *end, unsigned int index, size_t *len)
+{
+    unsigned int field = 0;
+
+    while (p < end) {
+        const char *start;
+
+        while (p < end && (*p == ' ' || *p == '\t' || *p == '\n'))
+            p++;
+        if (p == end)
+            break;
+        start = p;
+        while (p < end && *p != ' ' && *p != '\t' && *p != '\n')
+            p++;
+        if (field++ == index) {
+            *len = p - start;
+            return start;
+        }
     }
+    return NULL;
+}
 
-    path.mnt = mnt;
-    path.dentry = mnt->mnt_root;
+static const char *hide_mounts_find(const char *text, size_t len, const char *needle)
+{
+    size_t needle_len = strlen(needle);
+    size_t i;
 
-    buf = __getname();
-    if (!buf) {
+    if (needle_len > len)
+        return NULL;
+    for (i = 0; i + needle_len <= len; i++) {
+        if (!memcmp(text + i, needle, needle_len))
+            return text + i;
+    }
+    return NULL;
+}
+
+static const char *hide_mounts_mountpoint(const char *text, size_t len, enum hide_mounts_format format,
+                                          size_t *field_len)
+{
+    const char *end = text + len;
+
+    switch (format) {
+    case HIDE_MOUNTS_FORMAT_MOUNTS:
+        return hide_mounts_token(text, end, 1, field_len);
+    case HIDE_MOUNTS_FORMAT_MOUNTINFO:
+        return hide_mounts_token(text, end, 4, field_len);
+    case HIDE_MOUNTS_FORMAT_MOUNTSTATS: {
+        const char *mounted_on = hide_mounts_find(text, len, " mounted on ");
+
+        if (!mounted_on)
+            return NULL;
+        return hide_mounts_token(mounted_on + strlen(" mounted on "), end, 0, field_len);
+    }
+    }
+    return NULL;
+}
+
+static int hide_mounts_octal(char c)
+{
+    if (c >= '0' && c <= '7')
+        return c - '0';
+    return -1;
+}
+
+static bool hide_mounts_path_equal(const char *field, size_t field_len, const char *path)
+{
+    size_t i = 0, j = 0;
+
+    while (i < field_len) {
+        char c = field[i++];
+
+        if (c == '\\' && i + 2 < field_len) {
+            int a = hide_mounts_octal(field[i]);
+            int b = hide_mounts_octal(field[i + 1]);
+            int d = hide_mounts_octal(field[i + 2]);
+
+            if (a >= 0 && b >= 0 && d >= 0) {
+                c = (char)((a << 6) | (b << 3) | d);
+                i += 3;
+            }
+        }
+        if (path[j++] != c)
+            return false;
+    }
+    return path[j] == '\0';
+}
+
+static bool hide_mounts_in_umount_list(const char *mountpoint, size_t len)
+{
+    struct mount_entry *entry;
+    bool found = false;
+
+    // The show callback runs under namespace_sem(R); the umount path takes
+    // mount_list_lock(R) then namespace_sem(W). Blocking here would complete
+    // that cycle once a mount_list writer queues, so skip on contention.
+    if (!down_read_trylock(&mount_list_lock))
         return false;
-    }
 
-    p = d_path(&path, buf, PATH_MAX);
-    if (!IS_ERR(p) && p[0] == '/') {
-        hide = path_is_sensitive(p);
+    list_for_each_entry (entry, &mount_list, list) {
+        if (entry->umountable && hide_mounts_path_equal(mountpoint, len, entry->umountable)) {
+            found = true;
+            break;
+        }
     }
+    up_read(&mount_list_lock);
+    return found;
+}
 
-    __putname(buf);
-    return hide;
+static bool hide_mounts_record_hidden(struct seq_file *m, size_t start, enum hide_mounts_format format,
+                                      struct vfsmount *mnt)
+{
+    const char *text = m->buf + start;
+    const char *mountpoint;
+    size_t len = m->count - start;
+    size_t mountpoint_len;
+
+    if (hide_mounts_has_marker(text, len))
+        return true;
+
+    mountpoint = hide_mounts_mountpoint(text, len, format, &mountpoint_len);
+    if (mountpoint && hide_mounts_in_umount_list(mountpoint, mountpoint_len))
+        return true;
+
+    return hide_mounts_has_root_marker(mnt);
+}
+
+static int hide_mounts_show(struct seq_file *m, struct vfsmount *mnt, enum hide_mounts_format format,
+                            hide_mounts_show_fn original)
+{
+    size_t start = m->count;
+    int ret = hide_mounts_call_show(original, m, mnt);
+
+    if (ret || seq_has_overflowed(m))
+        return ret;
+    if (m->count >= start && hide_mounts_record_hidden(m, start, format, mnt))
+        m->count = start;
+    return 0;
+}
+
+static int hide_mounts_show_mounts(struct seq_file *m, struct vfsmount *mnt)
+{
+    return hide_mounts_show(m, mnt, HIDE_MOUNTS_FORMAT_MOUNTS, hide_mounts_hooks[0].original_show);
+}
+
+static int hide_mounts_show_mountinfo(struct seq_file *m, struct vfsmount *mnt)
+{
+    return hide_mounts_show(m, mnt, HIDE_MOUNTS_FORMAT_MOUNTINFO, hide_mounts_hooks[1].original_show);
+}
+
+static int hide_mounts_show_mountstats(struct seq_file *m, struct vfsmount *mnt)
+{
+    return hide_mounts_show(m, mnt, HIDE_MOUNTS_FORMAT_MOUNTSTATS, hide_mounts_hooks[2].original_show);
 }
 
 static bool hide_mounts_should_filter(void)
@@ -125,114 +289,188 @@ static bool hide_mounts_should_filter(void)
     return (is_appuid(uid) || isolated) && (isolated || ksu_uid_should_umount(uid));
 }
 
-static int hide_mounts_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+static int hide_mounts_open(struct inode *inode, struct file *file, unsigned int index)
 {
-    struct seq_file *m = (struct seq_file *)regs->regs[0];
-    struct hide_mount_ctx *ctx = (struct hide_mount_ctx *)ri->data;
+    struct hide_mounts_hook *hook = &hide_mounts_hooks[index];
+    struct hide_mounts_proc_mounts *mounts;
+    struct seq_file *m;
+    int ret;
 
-    if (!hide_mounts_enabled) {
+    ret = hide_mounts_call_open(hook->original_open, inode, file);
+    if (ret)
+        return ret;
+    if (!smp_load_acquire(&hide_mounts_enabled) || !file->private_data)
         return 0;
-    }
-    if (!hide_mounts_should_filter()) {
-        return 0;
-    }
-    if (!m || !mount_should_hide((struct vfsmount *)regs->regs[1])) {
-        return 0;
-    }
 
-    ctx->m = m;
-    ctx->count = m->count;
-    ctx->hide = true;
-    return 1;
+    m = file->private_data;
+    mounts = m->private;
+    if (!mounts || READ_ONCE(mounts->show) != hook->original_show) {
+        pr_warn_once("hide_mounts: proc_mounts layout changed for %s\n", hook->name);
+        return 0;
+    }
+    if (hide_mounts_should_filter())
+        WRITE_ONCE(mounts->show, hook->filtered_show);
+    return 0;
 }
 
-static int hide_mounts_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
+static int hide_mounts_open_mounts(struct inode *inode, struct file *file)
 {
-    struct hide_mount_ctx *ctx = (struct hide_mount_ctx *)ri->data;
+    return hide_mounts_open(inode, file, 0);
+}
 
-    if (ctx->hide && ctx->m) {
-        ctx->m->count = ctx->count;
+static int hide_mounts_open_mountinfo(struct inode *inode, struct file *file)
+{
+    return hide_mounts_open(inode, file, 1);
+}
+
+static int hide_mounts_open_mountstats(struct inode *inode, struct file *file)
+{
+    return hide_mounts_open(inode, file, 2);
+}
+
+static hide_mounts_open_fn hide_mounts_open_wrapper(unsigned int index)
+{
+    static const hide_mounts_open_fn wrappers[] = {
+        hide_mounts_open_mounts,
+        hide_mounts_open_mountinfo,
+        hide_mounts_open_mountstats,
+    };
+
+    return wrappers[index];
+}
+
+static int hide_mounts_install_hooks(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < ARRAY_SIZE(hide_mounts_hooks); i++) {
+        struct hide_mounts_hook *hook = &hide_mounts_hooks[i];
+        hide_mounts_open_fn wrapper = hide_mounts_open_wrapper(i);
+        int ret;
+
+        if (hook->patched)
+            continue;
+        hook->original_open = READ_ONCE(*hook->open_slot);
+        if (!hook->original_open) {
+            pr_err("hide_mounts: %s has no open handler\n", hook->name);
+            return -ENOSYS;
+        }
+        ret = ksu_patch_text(hook->open_slot, &wrapper, sizeof(wrapper), KSU_PATCH_TEXT_FLUSH_DCACHE);
+        if (ret) {
+            pr_err("hide_mounts: failed to patch %s: %d\n", hook->name, ret);
+            return ret;
+        }
+        hook->patched = true;
     }
     return 0;
 }
 
-#define HIDE_MOUNT_MAXACTIVE 32
-#define HIDE_MOUNT_KRS 3
-
-static struct kretprobe hide_mount_krs[HIDE_MOUNT_KRS] = {
-    {
-        .kp = { .symbol_name = "show_mountinfo" },
-        .entry_handler = hide_mounts_entry,
-        .handler = hide_mounts_ret,
-        .data_size = sizeof(struct hide_mount_ctx),
-        .maxactive = HIDE_MOUNT_MAXACTIVE,
-    },
-    {
-        .kp = { .symbol_name = "show_vfsmnt" },
-        .entry_handler = hide_mounts_entry,
-        .handler = hide_mounts_ret,
-        .data_size = sizeof(struct hide_mount_ctx),
-        .maxactive = HIDE_MOUNT_MAXACTIVE,
-    },
-    {
-        .kp = { .symbol_name = "show_vfsstat" },
-        .entry_handler = hide_mounts_entry,
-        .handler = hide_mounts_ret,
-        .data_size = sizeof(struct hide_mount_ctx),
-        .maxactive = HIDE_MOUNT_MAXACTIVE,
-    },
-};
-
-static bool hide_mount_kr_registered[HIDE_MOUNT_KRS];
-
-static void hide_mounts_register_probes(void)
+static int hide_mounts_restore_hooks(void)
 {
-    int i;
+    int error = 0;
+    unsigned int i;
 
-    for (i = 0; i < HIDE_MOUNT_KRS; i++) {
-        struct kretprobe *kr = &hide_mount_krs[i];
+    for (i = 0; i < ARRAY_SIZE(hide_mounts_hooks); i++) {
+        struct hide_mounts_hook *hook = &hide_mounts_hooks[i];
+        int ret;
 
-        if (register_kretprobe(kr)) {
-            pr_warn("hide_mounts: kretprobe %s failed\n", kr->kp.symbol_name);
+        if (!hook->patched)
+            continue;
+        if (READ_ONCE(*hook->open_slot) != hide_mounts_open_wrapper(i)) {
+            pr_warn("hide_mounts: %s open slot was replaced externally\n", hook->name);
+            hook->patched = false;
             continue;
         }
-        hide_mount_kr_registered[i] = true;
-    }
-}
-
-static void hide_mounts_unregister_probes(void)
-{
-    int i;
-
-    for (i = 0; i < HIDE_MOUNT_KRS; i++) {
-        if (!hide_mount_kr_registered[i]) {
+        ret = ksu_patch_text(hook->open_slot, &hook->original_open, sizeof(hook->original_open),
+                             KSU_PATCH_TEXT_FLUSH_DCACHE);
+        if (ret) {
+            pr_err("hide_mounts: failed to restore %s: %d\n", hook->name, ret);
+            error = error ?: ret;
             continue;
         }
-        unregister_kretprobe(&hide_mount_krs[i]);
-        hide_mount_kr_registered[i] = false;
+        hook->patched = false;
     }
-}
-#else
-static void hide_mounts_register_probes(void)
-{
+    return error;
 }
 
-static void hide_mounts_unregister_probes(void)
+static int hide_mounts_resolve_symbols(void)
 {
+    static const char *const names[] = {
+        "show_vfsmnt",
+        "show_mountinfo",
+        "show_vfsstat",
+        "proc_mounts_operations",
+        "proc_mountinfo_operations",
+        "proc_mountstats_operations",
+    };
+    unsigned long addrs[ARRAY_SIZE(names)];
+    int found = ksu_lookup_kernel_symbols(names, addrs, ARRAY_SIZE(names));
+    unsigned int i;
+
+    if (found != ARRAY_SIZE(names)) {
+        pr_err("hide_mounts: symbol lookup failed: %d/%zu\n", found, ARRAY_SIZE(names));
+        return found < 0 ? found : -ENOSYS;
+    }
+
+    for (i = 0; i < ARRAY_SIZE(names); i++) {
+        if (!addrs[i]) {
+            pr_err("hide_mounts: missing symbol %s\n", names[i]);
+            return -ENOSYS;
+        }
+    }
+
+    hide_mounts_hooks[0].name = names[0];
+    hide_mounts_hooks[0].original_show = (hide_mounts_show_fn)addrs[0];
+    hide_mounts_hooks[0].filtered_show = hide_mounts_show_mounts;
+    hide_mounts_hooks[0].ops = (struct file_operations *)addrs[3];
+    hide_mounts_hooks[0].open_slot = &hide_mounts_hooks[0].ops->open;
+
+    hide_mounts_hooks[1].name = names[1];
+    hide_mounts_hooks[1].original_show = (hide_mounts_show_fn)addrs[1];
+    hide_mounts_hooks[1].filtered_show = hide_mounts_show_mountinfo;
+    hide_mounts_hooks[1].ops = (struct file_operations *)addrs[4];
+    hide_mounts_hooks[1].open_slot = &hide_mounts_hooks[1].ops->open;
+
+    hide_mounts_hooks[2].name = names[2];
+    hide_mounts_hooks[2].original_show = (hide_mounts_show_fn)addrs[2];
+    hide_mounts_hooks[2].filtered_show = hide_mounts_show_mountstats;
+    hide_mounts_hooks[2].ops = (struct file_operations *)addrs[5];
+    hide_mounts_hooks[2].open_slot = &hide_mounts_hooks[2].ops->open;
+    return 0;
 }
-#endif
 
 static int hide_mounts_feature_get(u64 *value)
 {
-    *value = hide_mounts_enabled ? 1 : 0;
+    *value = READ_ONCE(hide_mounts_enabled) ? 1 : 0;
     return 0;
 }
 
 static int hide_mounts_feature_set(u64 value)
 {
-    hide_mounts_enabled = value != 0;
-    pr_info("hide_mounts: set to %d\n", hide_mounts_enabled);
-    return 0;
+    bool enable = value != 0;
+    int ret = 0;
+
+    mutex_lock(&hide_mounts_mutex);
+    if (enable) {
+        if (!smp_load_acquire(&hide_mounts_enabled)) {
+            ret = hide_mounts_resolve_symbols();
+            if (!ret)
+                ret = hide_mounts_install_hooks();
+            if (!ret) {
+                smp_store_release(&hide_mounts_enabled, true);
+            } else {
+                hide_mounts_restore_hooks();
+                synchronize_rcu();
+            }
+        }
+    } else if (smp_load_acquire(&hide_mounts_enabled)) {
+        smp_store_release(&hide_mounts_enabled, false);
+        ret = hide_mounts_restore_hooks();
+        synchronize_rcu();
+    }
+    mutex_unlock(&hide_mounts_mutex);
+    pr_info("hide_mounts: set to %d (ret %d)\n", enable, ret);
+    return ret;
 }
 
 static const struct ksu_feature_handler hide_mounts_handler = {
@@ -247,11 +485,16 @@ void __init ksu_hide_mounts_init(void)
     if (ksu_register_feature_handler(&hide_mounts_handler)) {
         pr_err("Failed to register hide_mounts feature handler\n");
     }
-    hide_mounts_register_probes();
 }
 
 void __exit ksu_hide_mounts_exit(void)
 {
-    hide_mounts_unregister_probes();
+    mutex_lock(&hide_mounts_mutex);
+    if (smp_load_acquire(&hide_mounts_enabled)) {
+        smp_store_release(&hide_mounts_enabled, false);
+        hide_mounts_restore_hooks();
+        synchronize_rcu();
+    }
+    mutex_unlock(&hide_mounts_mutex);
     ksu_unregister_feature_handler(KSU_FEATURE_HIDE_MOUNTS);
 }

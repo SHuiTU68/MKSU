@@ -456,6 +456,15 @@ private fun InfoCard(
                     },
                 )
             }
+            if (systemInfo.metamodule.isNotEmpty()) {
+                item {
+                    InfoCardItem(
+                        icon = Icons.Filled.Security,
+                        label = stringResource(R.string.home_metamodule),
+                        content = systemInfo.metamodule,
+                    )
+                }
+            }
             item {
                 InfoCardItem(
                     icon = Icons.Filled.Smartphone,

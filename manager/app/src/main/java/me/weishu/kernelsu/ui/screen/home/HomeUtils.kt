@@ -17,7 +17,8 @@ data class SystemInfo(
     val deviceModel: String,
     val fingerprint: String,
     val selinuxStatus: String,
-    val seccompStatus: Int
+    val seccompStatus: Int,
+    val metamodule: String = ""
 )
 
 fun getManagerVersion(context: Context): ManagerVersion {
