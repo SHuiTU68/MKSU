@@ -118,7 +118,11 @@ android {
         }
     }
 
-    // KSU_LOCAL_PREBUILT_NATIVE: use prebuilt libs in src/main/jniLibs (skip CMake)
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
 
     dependenciesInfo {
         includeInApk = false
