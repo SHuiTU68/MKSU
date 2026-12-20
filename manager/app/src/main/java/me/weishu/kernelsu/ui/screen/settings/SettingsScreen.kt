@@ -47,7 +47,21 @@ fun SettingPager(
         onOpenTheme = { navigator.push(Route.ColorPalette) },
         onOpenFeatureSettings = { navigator.push(Route.FeatureSettings) },
         onSetUiModeIndex = { index ->
-            viewModel.setUiMode(if (index == 0) UiMode.Miuix.value else UiMode.Material.value)
+            when (index) {
+                // 0 = Miuix, 1 = Material, 2 = COUI (Material layout with the COUI design language)
+                2 -> {
+                    viewModel.setUiMode(UiMode.Material.value)
+                    viewModel.setCouiTheme(true)
+                }
+                1 -> {
+                    viewModel.setUiMode(UiMode.Material.value)
+                    viewModel.setCouiTheme(false)
+                }
+                else -> {
+                    viewModel.setUiMode(UiMode.Miuix.value)
+                    viewModel.setCouiTheme(false)
+                }
+            }
         },
         onOpenProfileTemplate = { navigator.push(Route.AppProfileTemplate) },
         onSetSuCompatMode = viewModel::setSuCompatMode,

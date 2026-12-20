@@ -317,15 +317,6 @@ fun ColorPaletteScreenMaterial(
                                 checked = uiState.enableMaterialFloatingBottomBar,
                                 onCheckedChange = actions.onSetEnableMaterialFloatingBottomBar
                             )
-                        },
-                        {
-                            SegmentedSwitchItem(
-                                icon = Icons.Rounded.Style,
-                                title = stringResource(id = R.string.settings_coui_theme),
-                                summary = stringResource(id = R.string.settings_coui_theme_summary),
-                                checked = uiState.couiTheme,
-                                onCheckedChange = actions.onSetCouiTheme
-                            )
                         }
                     )
                 )

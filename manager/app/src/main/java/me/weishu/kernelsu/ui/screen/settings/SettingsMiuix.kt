@@ -118,8 +118,12 @@ fun SettingPagerMiuix(
                             backdrop = LocalPageBackdrop.current,
                             title = stringResource(id = R.string.settings_ui_mode),
                             summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name },
-                            selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
+                            items = UiMode.entries.map { it.name } + stringResource(id = R.string.settings_ui_mode_coui),
+                            selectedIndex = when {
+                                uiState.uiMode != UiMode.Material.value -> 0
+                                uiState.couiTheme -> 2
+                                else -> 1
+                            },
                             onSelectedIndexChange = actions.onSetUiModeIndex
                         )
                         ArrowPreference(
