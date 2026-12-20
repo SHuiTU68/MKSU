@@ -86,8 +86,8 @@ internal fun CouiListGroup(
         // row fades in its own rounded card (see LingdongRow), so the taper reveals
         // real gaps. At rest the original grouped-card look stays intact.
         colors = if (lingdongState != null) {
-            val energy = lingdongState.energy.coerceIn(0f, 1f)
-            colors.copy(card = colors.card.copy(alpha = colors.card.alpha * (1f - energy)))
+            val mix = me.weishu.kernelsu.ui.component.couix.lingdongCardMix(lingdongState.energy)
+            colors.copy(card = colors.card.copy(alpha = colors.card.alpha * (1f - mix)))
         } else {
             colors
         },

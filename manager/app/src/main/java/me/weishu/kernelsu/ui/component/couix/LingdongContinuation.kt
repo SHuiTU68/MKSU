@@ -3,6 +3,7 @@ package me.weishu.kernelsu.ui.component.couix
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -47,7 +48,6 @@ internal class LingdongState {
 
 private class LingdongLocation {
     var centerY: Float = 0f
-    var height: Float = 1f
 }
 
 internal val LocalLingdongState = staticCompositionLocalOf<LingdongState?> { null }
@@ -60,12 +60,14 @@ private const val FALL_TAU_SECONDS = 0.18f
 /** How quickly the taper follows a reversal of the scroll direction. */
 private const val DIRECTION_TAU_SECONDS = 0.10f
 
-/** Rows taller than this taper proportionally less, so big cards are not crushed. */
-private const val ROW_REFERENCE_HEIGHT_DP = 64f
-private const val MIN_HEIGHT_FACTOR = 0.3f
-
 /** Scroll speed (dp/s) at which the taper reaches its maximum. */
 private const val FULL_TAPER_SPEED_DP_PER_SECOND = 2600f
+
+/**
+ * Background hand-over between the group card and the per-row cards. It completes early in
+ * the energy ramp so a full-width group backdrop never sits behind the shrinking rows.
+ */
+internal fun lingdongCardMix(energy: Float): Float = (energy.coerceIn(0f, 1f) / 0.25f).coerceIn(0f, 1f)
 
 private fun scrollPosition(listState: LazyListState): Float {
     val info = listState.layoutInfo
@@ -164,7 +166,6 @@ fun LingdongRow(
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->
                 location.centerY = coordinates.positionInWindow().y + coordinates.size.height / 2f
-                location.height = coordinates.size.height.toFloat()
             },
     ) {
         Box(
@@ -180,9 +181,7 @@ fun LingdongRow(
                         // 0.5 + direction * (progress - 0.5) interpolates between the two
                         // anchors while a reversal is in flight (direction is smoothed).
                         val taper = (0.5f + state.direction * (progress - 0.5f)).coerceIn(0f, 1f)
-                        val heightFactor = (ROW_REFERENCE_HEIGHT_DP.dp.toPx() / location.height.coerceAtLeast(1f))
-                            .coerceIn(MIN_HEIGHT_FACTOR, 1f)
-                        scaleX = (1f - energy * MAX_TAPER * taper * heightFactor).coerceAtLeast(MIN_SCALE)
+                        scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
                     }
                 },
         ) {
@@ -190,8 +189,8 @@ fun LingdongRow(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer { alpha = state.energy.coerceIn(0f, 1f) }
-                        .clip(CouiPageDefaults.shape)
+                        .graphicsLayer { alpha = lingdongCardMix(state.energy) }
+                        .clip(RoundedCornerShape(10.dp))
                         .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
                 )
             }

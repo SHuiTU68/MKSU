@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import me.weishu.kernelsu.ui.util.contrastRatio
 import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.couix.LocalLingdongState
+import me.weishu.kernelsu.ui.component.couix.lingdongCardMix
 import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
@@ -110,7 +111,7 @@ fun SegmentedColumn(
                         } else {
                             // Dividers fade out while rows separate into their own cards.
                             CouiDivider(
-                                Modifier.graphicsLayer { alpha = 1f - state.energy.coerceIn(0f, 1f) },
+                                Modifier.graphicsLayer { alpha = 1f - lingdongCardMix(state.energy) },
                                 startIndent = couiDividerStartIndent,
                             )
                         }
@@ -173,7 +174,7 @@ fun SegmentedColumn(
                                     CouiDivider()
                                 } else {
                                     CouiDivider(
-                                        Modifier.graphicsLayer { alpha = 1f - state.energy.coerceIn(0f, 1f) },
+                                        Modifier.graphicsLayer { alpha = 1f - lingdongCardMix(state.energy) },
                                     )
                                 }
                             }
