@@ -14,7 +14,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.Natives
-import kotlinx.coroutines.runBlocking
 import me.weishu.kernelsu.data.repository.ModuleRepositoryImpl
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
@@ -40,6 +39,27 @@ class HomeViewModel(
 
     private val _uiState = MutableStateFlow(buildState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    @Volatile
+    private var metamodule: String = ""
+
+    init {
+        refreshMetamodule()
+    }
+
+    private fun refreshMetamodule() {
+        viewModelScope.launch {
+            val value = withContext(Dispatchers.IO) {
+                runCatching { ModuleRepositoryImpl().getModules().getOrNull() }
+                    .getOrNull()
+                    ?.firstOrNull { it.enabled && it.metamodule }
+                    ?.let { if (it.version.isNotBlank()) "${it.name} ${it.version}" else it.name }
+                    .orEmpty()
+            }
+            metamodule = value
+            _uiState.update { it.copy(systemInfo = it.systemInfo.copy(metamodule = value)) }
+        }
+    }
 
     private var updateCheckInProgress = false
     private var nextUpdateCheckAt = 0L
@@ -77,11 +97,6 @@ class HomeViewModel(
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
-        val metamodule = if (isManager) runCatching {
-            runBlocking { ModuleRepositoryImpl().getModules() }
-        }.getOrNull()?.getOrNull()?.firstOrNull { it.enabled && it.metamodule }
-            ?.let { if (it.version.isNotBlank()) "${it.name} ${it.version}" else it.name }
-            ?: "" else ""
 
         return HomeUiState(
             kernelVersion = kernelVersion,
