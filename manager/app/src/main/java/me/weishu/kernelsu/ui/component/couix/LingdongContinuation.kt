@@ -47,14 +47,22 @@ internal class LingdongState {
 
 private class LingdongLocation {
     var centerY: Float = 0f
+    var height: Float = 1f
 }
 
 internal val LocalLingdongState = staticCompositionLocalOf<LingdongState?> { null }
 
 private const val MAX_TAPER = 0.88f
 private const val MIN_SCALE = 0.05f
-private const val RISE_TAU_SECONDS = 0.035f
-private const val FALL_TAU_SECONDS = 0.09f
+private const val RISE_TAU_SECONDS = 0.06f
+private const val FALL_TAU_SECONDS = 0.18f
+
+/** How quickly the taper follows a reversal of the scroll direction. */
+private const val DIRECTION_TAU_SECONDS = 0.10f
+
+/** Rows taller than this taper proportionally less, so big cards are not crushed. */
+private const val ROW_REFERENCE_HEIGHT_DP = 64f
+private const val MIN_HEIGHT_FACTOR = 0.3f
 
 /** Scroll speed (dp/s) at which the taper reaches its maximum. */
 private const val FULL_TAPER_SPEED_DP_PER_SECOND = 2600f
@@ -116,7 +124,9 @@ fun LingdongHost(
                         val speed = (position - previousPosition) / dt
                         val target = (abs(speed) / maxSpeed).coerceIn(0f, 1f)
                         if (abs(speed) > maxSpeed * 0.01f) {
-                            state.direction = if (speed > 0f) 1f else -1f
+                            val directionTarget = if (speed > 0f) 1f else -1f
+                            state.direction += (directionTarget - state.direction) *
+                                (1f - exp(-dt / DIRECTION_TAU_SECONDS))
                         }
                         val tau = if (target > state.energy) RISE_TAU_SECONDS else FALL_TAU_SECONDS
                         state.energy += (target - state.energy) * (1f - exp(-dt / tau))
@@ -154,6 +164,7 @@ fun LingdongRow(
             .fillMaxWidth()
             .onGloballyPositioned { coordinates ->
                 location.centerY = coordinates.positionInWindow().y + coordinates.size.height / 2f
+                location.height = coordinates.size.height.toFloat()
             },
     ) {
         Box(
@@ -166,8 +177,12 @@ fun LingdongRow(
                     } else {
                         val height = (state.viewportBottom - state.viewportTop).coerceAtLeast(1f)
                         val progress = ((location.centerY - state.viewportTop) / height).coerceIn(0f, 1f)
-                        val taper = if (state.direction > 0f) progress else 1f - progress
-                        scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
+                        // 0.5 + direction * (progress - 0.5) interpolates between the two
+                        // anchors while a reversal is in flight (direction is smoothed).
+                        val taper = (0.5f + state.direction * (progress - 0.5f)).coerceIn(0f, 1f)
+                        val heightFactor = (ROW_REFERENCE_HEIGHT_DP.dp.toPx() / location.height.coerceAtLeast(1f))
+                            .coerceIn(MIN_HEIGHT_FACTOR, 1f)
+                        scaleX = (1f - energy * MAX_TAPER * taper * heightFactor).coerceAtLeast(MIN_SCALE)
                     }
                 },
         ) {

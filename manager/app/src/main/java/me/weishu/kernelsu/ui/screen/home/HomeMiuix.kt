@@ -97,6 +97,7 @@ import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.foundation.lazy.rememberLazyListState
 import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 
 @Composable
 fun HomePagerMiuix(
@@ -139,51 +140,71 @@ fun HomePagerMiuix(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (state.checkUpdateEnabled) {
-                            UpdateCard(state = state, actions = actions)
+                            LingdongRow(card = false) {
+                                UpdateCard(state = state, actions = actions)
+                            }
                         }
                         if (state.showManagerPrBuildWarning) {
-                            WarningCard(stringResource(id = R.string.home_pr_build_warning), level = WarningLevel.Notice)
+                            LingdongRow(card = false) {
+                                WarningCard(stringResource(id = R.string.home_pr_build_warning), level = WarningLevel.Notice)
+                            }
                         } else if (state.showKernelPrBuildWarning) {
-                            WarningCard(stringResource(id = R.string.home_pr_kernel_warning), level = WarningLevel.Notice)
+                            LingdongRow(card = false) {
+                                WarningCard(stringResource(id = R.string.home_pr_kernel_warning), level = WarningLevel.Notice)
+                            }
                         }
                         if (state.requiresNewKernel) {
-                            WarningCard(
-                                stringResource(
-                                    id = if (state.canInstallKernelUpdate) R.string.require_kernel_version else R.string.require_kernel_version_gki
-                                ),
-                                onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
-                            )
+                            LingdongRow(card = false) {
+                                WarningCard(
+                                    stringResource(
+                                        id = if (state.canInstallKernelUpdate) R.string.require_kernel_version else R.string.require_kernel_version_gki
+                                    ),
+                                    onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                                )
+                            }
                         }
                         if (state.requiresNewManager) {
-                            WarningCard(
-                                stringResource(
-                                    id = R.string.require_manager_version
+                            LingdongRow(card = false) {
+                                WarningCard(
+                                    stringResource(
+                                        id = R.string.require_manager_version
+                                    )
                                 )
-                            )
+                            }
                         }
                         if (state.showLkmUpdate) {
-                            WarningCard(
-                                message = stringResource(R.string.home_lkm_update_available),
-                                level = WarningLevel.Notice,
-                                onClick = actions.onInstallClick,
-                            )
+                            LingdongRow(card = false) {
+                                WarningCard(
+                                    message = stringResource(R.string.home_lkm_update_available),
+                                    level = WarningLevel.Notice,
+                                    onClick = actions.onInstallClick,
+                                )
+                            }
                         }
                         if (state.showRootWarning) {
-                            WarningCard(stringResource(id = R.string.grant_root_failed))
+                            LingdongRow(card = false) {
+                                WarningCard(stringResource(id = R.string.grant_root_failed))
+                            }
                         }
-                        StatusCard(
-                            state = state,
-                            actions = actions,
-                        )
+                        LingdongRow(card = false) {
+                            StatusCard(
+                                state = state,
+                                actions = actions,
+                            )
+                        }
+                        // InfoCard's rows are already Lingdong rows (CouixGroup -> SegmentedColumn);
+                        // wrapping the card again would apply the taper twice.
                         InfoCard(
                             systemInfo = state.systemInfo,
                             isManager = state.isManager,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        SupportLinks(
-                            onOpenUrl = actions.onOpenUrl,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        LingdongRow(card = false) {
+                            SupportLinks(
+                                onOpenUrl = actions.onOpenUrl,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         Spacer(
                             Modifier.height(
                                 bottomInnerPadding + if (!Natives.isFullFeatured())
