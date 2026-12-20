@@ -5,11 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.remember
-import com.itos.coui.theme.CouiColorScheme
-import com.itos.coui.theme.CouiTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
@@ -55,93 +51,13 @@ fun MaterialKernelSUTheme(
 
     val animatedColorScheme = colorScheme.animateAsState()
 
-    if (appSettings.couiTheme) {
-        CouiTheme(darkTheme = darkTheme) {
-            val couiColors = CouiTheme.colorScheme
-            val couiScheme = remember(couiColors, darkTheme) {
-                couiColors.toMaterialScheme(darkTheme)
-            }
-            MaterialTheme(
-                colorScheme = couiScheme,
-                shapes = CouiShapes,
-                typography = Md3PlusTypography,
-                content = {
-                    MonetColorsProvider.UpdateCss(colorScheme)
-                    content()
-                }
-            )
+    MaterialTheme(
+        colorScheme = animatedColorScheme,
+        shapes = Md3PlusShapes,
+        typography = Md3PlusTypography,
+        content = {
+            MonetColorsProvider.UpdateCss(colorScheme)
+            content()
         }
-    } else {
-        MaterialTheme(
-            colorScheme = animatedColorScheme,
-            shapes = Md3PlusShapes,
-            typography = Md3PlusTypography,
-            content = {
-                MonetColorsProvider.UpdateCss(colorScheme)
-                content()
-            }
-        )
-    }
-}
-
-private val CouiShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
-)
-
-private fun CouiColorScheme.toMaterialScheme(darkTheme: Boolean) = if (darkTheme) {
-    darkColorScheme(
-        primary = accent,
-        onPrimary = onAccent,
-        primaryContainer = container,
-        onPrimaryContainer = onSurface,
-        secondary = controlAccent,
-        onSecondary = onAccent,
-        secondaryContainer = container,
-        onSecondaryContainer = onSurface,
-        tertiary = accent,
-        onTertiary = onAccent,
-        background = background,
-        onBackground = onSurface,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = container,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceContainerLowest = surface,
-        surfaceContainerLow = surface,
-        surfaceContainer = container,
-        surfaceContainerHigh = card,
-        surfaceContainerHighest = card,
-        outline = outlineVariant,
-        outlineVariant = outlineVariant,
-    )
-} else {
-    lightColorScheme(
-        primary = accent,
-        onPrimary = onAccent,
-        primaryContainer = container,
-        onPrimaryContainer = onSurface,
-        secondary = controlAccent,
-        onSecondary = onAccent,
-        secondaryContainer = container,
-        onSecondaryContainer = onSurface,
-        tertiary = accent,
-        onTertiary = onAccent,
-        background = background,
-        onBackground = onSurface,
-        surface = surface,
-        onSurface = onSurface,
-        surfaceVariant = container,
-        onSurfaceVariant = onSurfaceVariant,
-        surfaceContainerLowest = surface,
-        surfaceContainerLow = surface,
-        surfaceContainer = container,
-        surfaceContainerHigh = card,
-        surfaceContainerHighest = card,
-        outline = outlineVariant,
-        outlineVariant = outlineVariant,
     )
 }

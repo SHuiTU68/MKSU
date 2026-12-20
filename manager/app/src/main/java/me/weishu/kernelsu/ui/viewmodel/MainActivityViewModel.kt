@@ -69,7 +69,6 @@ class MainActivityViewModel(
             "enable_blur",
             "enable_floating_bottom_bar",
             "enable_material_floating_bottom_bar",
-            "coui_theme",
             "enable_navigation_badge",
             "enable_swipe_dismiss",
             "pager_interception_mode",

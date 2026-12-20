@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
+import com.itos.coui.theme.CouiTheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.webui.MonetColorsProvider
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -41,9 +42,22 @@ fun MiuixKernelSUTheme(
             }
             val colors = MiuixTheme.colorScheme
             val pureBlack = appSettings.miuixPureBlack && appSettings.colorMode.isMonet && darkTheme
+            val materialScheme = rememberKernelSUColorScheme(
+                seedColor = if (appSettings.keyColor == 0) Color.Unspecified else Color(appSettings.keyColor),
+                isDark = darkTheme,
+                isAmoled = appSettings.colorMode.isAmoled,
+                paletteStyle = appSettings.paletteStyle,
+                colorSpec = appSettings.colorSpec,
+            )
             MiuixTheme(colors = if (pureBlack) colors.withPureBlackBackground() else colors) {
-                MonetColorsProvider.UpdateCss()
-                content()
+                // COUIX: the Miuix look with FinaSU's COUI component layer on top. The Material
+                // scheme is provided too, because the COUI segmented list reads its colours from it.
+                CouiTheme(darkTheme = darkTheme) {
+                    androidx.compose.material3.MaterialTheme(colorScheme = materialScheme) {
+                        MonetColorsProvider.UpdateCss()
+                        content()
+                    }
+                }
             }
         }
     )

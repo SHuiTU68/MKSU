@@ -6,6 +6,13 @@ enum class UiMode(val value: String) {
     Miuix("miuix"),
     Material("material");
 
+    /** Name shown in the UI. The Miuix-based style is branded COUIX. */
+    val label: String
+        get() = when (this) {
+            Miuix -> "COUIX"
+            Material -> "Material"
+        }
+
     companion object {
         fun fromValue(value: String): UiMode = when (value) {
             Material.value -> Material

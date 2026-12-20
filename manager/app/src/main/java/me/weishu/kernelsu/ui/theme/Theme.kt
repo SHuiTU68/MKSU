@@ -62,7 +62,6 @@ data class AppSettings(
     val paletteStyle: PaletteStyle,
     val colorSpec: ColorSpec.SpecVersion,
     val miuixPureBlack: Boolean = false,
-    val couiTheme: Boolean = false,
 )
 
 val PaletteStyle.supportsSpec2025: Boolean
@@ -111,7 +110,7 @@ object ThemeController {
             ColorSpec.SpecVersion.SPEC_2025
         }
 
-        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec, repo.miuixPureBlack, repo.couiTheme)
+        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec, repo.miuixPureBlack)
     }
 }
 

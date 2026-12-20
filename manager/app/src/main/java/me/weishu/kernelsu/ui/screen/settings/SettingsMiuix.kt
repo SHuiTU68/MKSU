@@ -18,7 +18,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.UiMode
+import androidx.compose.material3.Text
 import me.weishu.kernelsu.ui.component.KsuIsValid
+import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
+import me.weishu.kernelsu.ui.component.coui.SegmentedDropdownItem
+import me.weishu.kernelsu.ui.component.coui.SegmentedListItem
 import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
 import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
@@ -109,33 +113,34 @@ fun SettingPagerMiuix(
                         }
                     }
 
-                    Card(
+                    SegmentedColumn(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
                     ) {
-                        GlassDropdownPreference(
-                            backdrop = LocalPageBackdrop.current,
-                            title = stringResource(id = R.string.settings_ui_mode),
-                            summary = stringResource(id = R.string.settings_ui_mode_summary),
-                            items = UiMode.entries.map { it.name } + stringResource(id = R.string.settings_ui_mode_coui),
-                            selectedIndex = when {
-                                uiState.uiMode != UiMode.Material.value -> 0
-                                uiState.couiTheme -> 2
-                                else -> 1
-                            },
-                            onSelectedIndexChange = actions.onSetUiModeIndex
-                        )
-                        ArrowPreference(
-                            title = stringResource(id = R.string.settings_theme),
-                            summary = stringResource(id = R.string.settings_theme_summary),
-                            onClick = actions.onOpenTheme
-                        )
-                        ArrowPreference(
-                            title = stringResource(id = R.string.settings_features),
-                            summary = stringResource(id = R.string.settings_features_summary),
-                            onClick = actions.onOpenFeatureSettings
-                        )
+                        item {
+                            SegmentedDropdownItem(
+                                title = stringResource(id = R.string.settings_ui_mode),
+                                summary = stringResource(id = R.string.settings_ui_mode_summary),
+                                items = UiMode.entries.map { it.label },
+                                selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
+                                onItemSelected = actions.onSetUiModeIndex
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                onClick = actions.onOpenTheme,
+                                headlineContent = { Text(stringResource(id = R.string.settings_theme)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_theme_summary)) },
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                onClick = actions.onOpenFeatureSettings,
+                                headlineContent = { Text(stringResource(id = R.string.settings_features)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_features_summary)) },
+                            )
+                        }
                     }
 
                     KsuIsValid {

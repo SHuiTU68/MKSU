@@ -257,7 +257,6 @@
     <string name="settings_key_color_default">Default</string>
     <string name="settings_ui_mode">UI Style</string>
     <string name="settings_ui_mode_summary">Choose the interface style.</string>
-    <string name="settings_ui_mode_coui">COUI</string>
     <string name="settings_page_scale">Page Scale</string>
     <string name="settings_page_scale_summary">Adjust the global display scale.</string>
     <string name="settings_module_description_max_lines">Module description max lines</string>
@@ -385,8 +384,6 @@
     <string name="home_hook_mode_tracepoint">Tracepoint</string>
     <string name="home_hook_mode_manual">Manual</string>
     <string name="home_metamodule">Metamodule</string>
-    <string name="settings_coui_theme">COUI theme</string>
-    <string name="settings_coui_theme_summary">Use the ColorOS-style COUI palette and rounded shapes on Material pages</string>
     <string name="settings_floating_bottom_bar_summary">Float the navigation bar above the content</string>
     <string name="settings_features">Feature settings</string>
     <string name="settings_features_summary">AVC log spoof, hide mount records and SELinux hide</string>

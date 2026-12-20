@@ -25,7 +25,8 @@ import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.viewmodel.SettingsViewModel
-import top.yukonga.miuix.kmp.basic.Card
+import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
+import me.weishu.kernelsu.ui.component.coui.SegmentedSwitchItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -86,50 +87,56 @@ fun FeatureSettingsMiuixScreen() {
                 overscrollEffect = null,
             ) {
                 item {
-                    Card(
+                    SegmentedColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp),
+                            .padding(top = 12.dp, start = 4.dp, end = 4.dp),
                     ) {
-                        val selinuxHideSummary = when (uiState.selinuxHideStatus) {
-                            "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                            "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                            "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                            else -> stringResource(id = R.string.settings_selinux_hide_summary)
-                        }
-                        SwitchPreference(
+                        item {
+                            val selinuxHideSummary = when (uiState.selinuxHideStatus) {
+                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
+                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
+                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
+                                else -> stringResource(id = R.string.settings_selinux_hide_summary)
+                            }
+                            SegmentedSwitchItem(
                             title = stringResource(id = R.string.settings_selinux_hide),
                             summary = selinuxHideSummary,
                             checked = uiState.isSelinuxHideEnabled,
                             onCheckedChange = viewModel::setSelinuxHideEnabled,
                             enabled = uiState.selinuxHideStatus == "supported"
-                        )
-                        val avcSpoofSummary = when (uiState.avcSpoofStatus) {
-                            "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                            "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                            "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                            else -> stringResource(id = R.string.settings_avc_spoof_summary)
+                            )
                         }
-                        SwitchPreference(
+                        item {
+                            val avcSpoofSummary = when (uiState.avcSpoofStatus) {
+                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
+                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
+                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
+                                else -> stringResource(id = R.string.settings_avc_spoof_summary)
+                            }
+                            SegmentedSwitchItem(
                             title = stringResource(id = R.string.settings_avc_spoof),
                             summary = avcSpoofSummary,
                             checked = uiState.isAvcSpoofEnabled,
                             onCheckedChange = viewModel::setAvcSpoofEnabled,
                             enabled = uiState.avcSpoofStatus == "supported"
-                        )
-                        val hideMountsSummary = when (uiState.hideMountsStatus) {
-                            "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
-                            "managed" -> stringResource(id = R.string.feature_status_managed_summary)
-                            "forced" -> stringResource(id = R.string.feature_status_forced_summary)
-                            else -> stringResource(id = R.string.settings_hide_mounts_summary)
+                            )
                         }
-                        SwitchPreference(
+                        item {
+                            val hideMountsSummary = when (uiState.hideMountsStatus) {
+                                "unsupported" -> stringResource(id = R.string.feature_status_unsupported_summary)
+                                "managed" -> stringResource(id = R.string.feature_status_managed_summary)
+                                "forced" -> stringResource(id = R.string.feature_status_forced_summary)
+                                else -> stringResource(id = R.string.settings_hide_mounts_summary)
+                            }
+                            SegmentedSwitchItem(
                             title = stringResource(id = R.string.settings_hide_mounts),
                             summary = hideMountsSummary,
                             checked = uiState.isHideMountsEnabled,
                             onCheckedChange = viewModel::setHideMountsEnabled,
                             enabled = uiState.hideMountsStatus == "supported"
-                        )
+                            )
+                        }
                     }
                 }
             }
