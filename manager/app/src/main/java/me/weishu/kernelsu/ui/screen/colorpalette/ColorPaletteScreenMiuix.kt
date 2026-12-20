@@ -93,6 +93,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.roundToInt
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
 
 @Composable
 fun ColorPaletteScreenMiuix(
@@ -136,7 +138,10 @@ fun ColorPaletteScreenMiuix(
         val showScaleDialog = rememberSaveable { mutableStateOf(false) }
 
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            val listState = rememberLazyListState()
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxHeight()
                     .scrollEndHaptic()
@@ -242,6 +247,14 @@ fun ColorPaletteScreenMiuix(
                                 }
                             )
                         }
+                        SwitchPreference(
+                            title = stringResource(id = R.string.settings_lingdong_continuation),
+                            summary = stringResource(id = R.string.settings_lingdong_continuation_summary),
+                            checked = uiState.enableLingdongContinuation,
+                            onCheckedChange = {
+                                actions.onSetEnableLingdongContinuation(it)
+                            }
+                        )
                         var sliderValue by remember(uiState.pageScale) { mutableFloatStateOf(uiState.pageScale) }
                         ArrowPreference(
                             title = stringResource(id = R.string.settings_page_scale),
@@ -355,6 +368,7 @@ fun ColorPaletteScreenMiuix(
                         )
                     )
                 }
+            }
             }
         }
         ScaleDialog(

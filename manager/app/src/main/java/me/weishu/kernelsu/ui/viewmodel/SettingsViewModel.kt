@@ -44,6 +44,7 @@ class SettingsViewModel(
             val enableFloatingBottomBar = repo.enableFloatingBottomBar
             val enableMaterialFloatingBottomBar = repo.enableMaterialFloatingBottomBar
             val enableNavigationBadge = repo.enableNavigationBadge
+        val enableLingdongContinuation = repo.enableLingdongContinuation
             val pageScale = repo.pageScale
             val moduleDescriptionMaxLines = repo.moduleDescriptionMaxLines
             val enableWebDebugging = repo.enableWebDebugging
@@ -112,6 +113,7 @@ class SettingsViewModel(
                     enableFloatingBottomBar = enableFloatingBottomBar,
                     enableMaterialFloatingBottomBar = enableMaterialFloatingBottomBar,
                     enableNavigationBadge = enableNavigationBadge,
+            enableLingdongContinuation = enableLingdongContinuation,
                     pageScale = pageScale,
                     moduleDescriptionMaxLines = moduleDescriptionMaxLines,
                     enableWebDebugging = enableWebDebugging,
@@ -252,6 +254,11 @@ class SettingsViewModel(
     fun setEnableBlur(enabled: Boolean) {
         repo.enableBlur = enabled
         _uiState.update { it.copy(enableBlur = enabled) }
+    }
+
+    fun setEnableLingdongContinuation(enabled: Boolean) {
+        repo.enableLingdongContinuation = enabled
+        _uiState.update { it.copy(enableLingdongContinuation = enabled) }
     }
 
     fun setEnableFloatingBottomBar(enabled: Boolean) {

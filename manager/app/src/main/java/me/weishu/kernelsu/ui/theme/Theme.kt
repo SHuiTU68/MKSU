@@ -154,3 +154,6 @@ val LocalEnableFloatingBottomBar = staticCompositionLocalOf { false }
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }
 
 val LocalModuleDescriptionMaxLines = staticCompositionLocalOf { 4 }
+
+/** COUIX 灵动接续 scroll taper for list screens. */
+val LocalEnableLingdongContinuation = staticCompositionLocalOf { false }

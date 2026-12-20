@@ -395,4 +395,6 @@
     <string name="dynamic_manager_not_manager">Failed: %s is not a root manager</string>
     <string name="dynamic_manager_set_failed">Failed to set %s as dynamic manager</string>
     <string name="dynamic_manager_clear_success">Cleared: %s is no longer the dynamic manager</string>
+    <string name="settings_lingdong_continuation">Lingdong continuation</string>
+    <string name="settings_lingdong_continuation_summary">Taper list rows horizontally while scrolling in COUIX lists.</string>
 </resources>

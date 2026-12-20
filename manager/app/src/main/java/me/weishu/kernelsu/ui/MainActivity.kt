@@ -107,6 +107,7 @@ import me.weishu.kernelsu.ui.theme.KernelSUTheme
 import me.weishu.kernelsu.ui.theme.LocalColorMode
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
+import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
 import me.weishu.kernelsu.ui.theme.LocalEnableNavigationBadge
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
@@ -204,6 +205,7 @@ class MainActivity : ComponentActivity() {
                 LocalEnableBlur provides uiState.enableBlur,
                 LocalEnableFloatingBottomBar provides if (uiMode == UiMode.Miuix) uiState.enableFloatingBottomBar else uiState.enableMaterialFloatingBottomBar,
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
+                LocalEnableLingdongContinuation provides uiState.enableLingdongContinuation,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
                 LocalUiMode provides uiMode,
             ) {

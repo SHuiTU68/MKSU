@@ -12,6 +12,7 @@ data class MainActivityUiState(
     val enableFloatingBottomBar: Boolean,
     val enableMaterialFloatingBottomBar: Boolean,
     val enableNavigationBadge: Boolean,
+    val enableLingdongContinuation: Boolean = false,
     val enableSwipeDismiss: Boolean,
     val pagerInterceptionMode: Int,
     val moduleDescriptionMaxLines: Int = 4,

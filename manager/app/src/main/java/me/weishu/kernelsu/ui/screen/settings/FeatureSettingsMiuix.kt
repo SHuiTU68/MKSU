@@ -39,6 +39,8 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
 
 @Composable
 fun FeatureSettingsMiuixScreen() {
@@ -76,7 +78,10 @@ fun FeatureSettingsMiuixScreen() {
         contentWindowInsets = miuixPageHorizontalInsets(),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            val listState = rememberLazyListState()
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxHeight()
                     .scrollEndHaptic()
@@ -139,6 +144,7 @@ fun FeatureSettingsMiuixScreen() {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -70,6 +70,7 @@ import com.itos.coui.switch.Switch as CouiSwitch
 import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.ui.util.contrastRatio
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
 
@@ -96,11 +97,15 @@ fun SegmentedColumn(
 
     CouiListGroup(modifier, title, footer) {
         content.forEachIndexed { index, itemContent ->
-            if (index > 0) CouiDivider(startIndent = couiDividerStartIndent)
-            CompositionLocalProvider(
-                LocalCouiItemEdges provides couiGroupItemEdges(index == 0, index == content.lastIndex),
-                content = itemContent,
-            )
+            LingdongRow {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (index > 0) CouiDivider(startIndent = couiDividerStartIndent)
+                    CompositionLocalProvider(
+                        LocalCouiItemEdges provides couiGroupItemEdges(index == 0, index == content.lastIndex),
+                        content = itemContent,
+                    )
+                }
+            }
         }
     }
 }
@@ -144,12 +149,14 @@ fun SegmentedColumn(
                     enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                 ) {
-                    Column {
-                        if (firstVisible >= 0 && index > firstVisible) CouiDivider()
-                        CompositionLocalProvider(
-                            LocalCouiItemEdges provides couiGroupItemEdges(index == firstVisible, index == lastVisible),
-                            content = entry.content,
-                        )
+                    LingdongRow {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (firstVisible >= 0 && index > firstVisible) CouiDivider()
+                            CompositionLocalProvider(
+                                LocalCouiItemEdges provides couiGroupItemEdges(index == firstVisible, index == lastVisible),
+                                content = entry.content,
+                            )
+                        }
                     }
                 }
             }

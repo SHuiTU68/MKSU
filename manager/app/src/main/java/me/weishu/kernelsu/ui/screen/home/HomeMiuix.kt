@@ -95,6 +95,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.isDynamicColor
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
 
 @Composable
 fun HomePagerMiuix(
@@ -116,7 +118,10 @@ fun HomePagerMiuix(
         contentWindowInsets = miuixPageHorizontalInsets()
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            val listState = rememberLazyListState()
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .focusRestorer()
                     .fillMaxHeight()
@@ -187,6 +192,7 @@ fun HomePagerMiuix(
                         )
                     }
                 }
+            }
             }
         }
     }

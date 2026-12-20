@@ -49,6 +49,7 @@ fun ColorPaletteScreen() {
         onSetColorStyle = viewModel::setColorStyle,
         onSetColorSpec = viewModel::setColorSpec,
         onSetEnableBlur = viewModel::setEnableBlur,
+        onSetEnableLingdongContinuation = viewModel::setEnableLingdongContinuation,
         onSetEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
         onSetEnableMaterialFloatingBottomBar = viewModel::setEnableMaterialFloatingBottomBar,
         onSetEnableNavigationBadge = viewModel::setEnableNavigationBadge,

@@ -389,4 +389,6 @@
     <string name="dynamic_manager_not_manager">设置失败：%s 不是 Root 管理器</string>
     <string name="dynamic_manager_set_failed">设置动态管理器失败：%s</string>
     <string name="dynamic_manager_clear_success">已取消 %s 的动态管理器资格</string>
+    <string name="settings_lingdong_continuation">灵动接续</string>
+    <string name="settings_lingdong_continuation_summary">滚动 COUIX 列表时条目随速度水平收束并回弹</string>
 </resources>

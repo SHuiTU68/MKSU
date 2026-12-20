@@ -16,6 +16,8 @@ interface SettingsRepository {
     var enableBlur: Boolean
     var enableFloatingBottomBar: Boolean
     var enableMaterialFloatingBottomBar: Boolean
+    var enableLingdongContinuation: Boolean
+
     var enableNavigationBadge: Boolean
     var navigationRailExpanded: Boolean
     var pageScale: Float

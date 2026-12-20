@@ -40,6 +40,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
 
 /**
  * COUIX settings page: Miuix glass chrome (top bar / backdrop / floating bottom bar)
@@ -79,7 +81,10 @@ fun SettingPagerMiuix(
         contentWindowInsets = miuixPageHorizontalInsets(),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            val listState = rememberLazyListState()
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .focusRestorer()
                     .fillMaxHeight()
@@ -339,6 +344,7 @@ fun SettingPagerMiuix(
                         loadingDialog = loadingDialog
                     )
                 }
+            }
             }
         }
     }

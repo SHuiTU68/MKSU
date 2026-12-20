@@ -1,0 +1,169 @@
+package me.weishu.kernelsu.ui.component.couix
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
+import kotlin.math.abs
+import kotlin.math.exp
+
+/**
+ * "Lingdong continuation" scroll taper (COUIX).
+ *
+ * While a list is being scrolled, rows taper horizontally: the rows at the edge the content is
+ * leaving keep their full width, rows further along the flow shrink towards their center. The
+ * taper is driven by scroll speed and springs back to normal once the scroll settles.
+ */
+@Stable
+private class LingdongState {
+    var energy by mutableFloatStateOf(0f)
+    var direction by mutableFloatStateOf(1f)
+    var viewportTop by mutableFloatStateOf(0f)
+    var viewportBottom by mutableFloatStateOf(0f)
+}
+
+private class LingdongLocation {
+    var centerY: Float = 0f
+}
+
+private val LocalLingdongState = staticCompositionLocalOf<LingdongState?> { null }
+
+private const val MAX_TAPER = 0.88f
+private const val MIN_SCALE = 0.05f
+private const val RISE_TAU_SECONDS = 0.035f
+private const val FALL_TAU_SECONDS = 0.09f
+
+/** Scroll speed (dp/s) at which the taper reaches its maximum. */
+private const val FULL_TAPER_SPEED_DP_PER_SECOND = 2600f
+
+private fun scrollPosition(listState: LazyListState): Float {
+    val info = listState.layoutInfo
+    val visible = info.visibleItemsInfo
+    val averageSize = if (visible.isEmpty()) {
+        1f
+    } else {
+        visible.sumOf { it.size }.toFloat() / visible.size
+    }
+    return listState.firstVisibleItemIndex * averageSize + listState.firstVisibleItemScrollOffset
+}
+
+/**
+ * Hosts the [LingdongRow] children of one screen-level list. Renders its content untouched when
+ * the effect is disabled.
+ */
+@Composable
+fun LingdongHost(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (!LocalEnableLingdongContinuation.current) {
+        content()
+        return
+    }
+
+    val state = remember { LingdongState() }
+    val maxSpeed = with(LocalDensity.current) { FULL_TAPER_SPEED_DP_PER_SECOND.dp.toPx() }
+
+    Box(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            val top = coordinates.positionInWindow().y
+            state.viewportTop = top
+            state.viewportBottom = top + coordinates.size.height.toFloat()
+        },
+    ) {
+        CompositionLocalProvider(LocalLingdongState provides state) {
+            content()
+        }
+    }
+
+    LaunchedEffect(listState, maxSpeed) {
+        var previousPosition = Float.NaN
+        var previousTime = 0L
+        while (isActive) {
+            if (state.energy <= 0.0001f) {
+                snapshotFlow { scrollPosition(listState) }
+                    .first { it != previousPosition }
+                previousTime = 0L
+            }
+            withFrameNanos { frameTime ->
+                val position = scrollPosition(listState)
+                if (!previousPosition.isNaN() && previousTime != 0L) {
+                    val dt = (frameTime - previousTime) / 1_000_000_000f
+                    if (dt > 0f) {
+                        val speed = (position - previousPosition) / dt
+                        val target = (abs(speed) / maxSpeed).coerceIn(0f, 1f)
+                        if (abs(speed) > maxSpeed * 0.01f) {
+                            state.direction = if (speed > 0f) 1f else -1f
+                        }
+                        val tau = if (target > state.energy) RISE_TAU_SECONDS else FALL_TAU_SECONDS
+                        state.energy += (target - state.energy) * (1f - exp(-dt / tau))
+                    }
+                }
+                previousPosition = position
+                previousTime = frameTime
+            }
+        }
+    }
+}
+
+/**
+ * Wraps a single list row so that it takes part in [LingdongHost]'s taper when enabled and stays
+ * a plain composable otherwise.
+ */
+@Composable
+fun LingdongRow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val state = LocalLingdongState.current
+    if (state == null) {
+        content()
+        return
+    }
+    val location = remember { LingdongLocation() }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordinates ->
+                location.centerY = coordinates.positionInWindow().y + coordinates.size.height / 2f
+            },
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val energy = state.energy
+                    if (energy <= 0.0001f) {
+                        scaleX = 1f
+                    } else {
+                        val height = (state.viewportBottom - state.viewportTop).coerceAtLeast(1f)
+                        val progress = ((location.centerY - state.viewportTop) / height).coerceIn(0f, 1f)
+                        val taper = if (state.direction > 0f) progress else 1f - progress
+                        scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
+                    }
+                },
+        ) {
+            content()
+        }
+    }
+}

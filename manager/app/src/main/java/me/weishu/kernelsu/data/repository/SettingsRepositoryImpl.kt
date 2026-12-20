@@ -101,6 +101,10 @@ class SettingsRepositoryImpl : SettingsRepository {
     override var enableNavigationBadge: Boolean
         get() = prefs.getBoolean("enable_navigation_badge", true)
         set(value) = prefs.edit { putBoolean("enable_navigation_badge", value) }
+    override var enableLingdongContinuation: Boolean
+        get() = prefs.getBoolean("enable_lingdong_continuation", false)
+        set(value) = prefs.edit { putBoolean("enable_lingdong_continuation", value) }
+
 
     override var navigationRailExpanded: Boolean
         get() = prefs.getBoolean("nav_rail_expanded", false)
