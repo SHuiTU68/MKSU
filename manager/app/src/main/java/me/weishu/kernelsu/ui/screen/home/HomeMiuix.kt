@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.runtime.Composable
@@ -557,7 +559,7 @@ private fun InfoCard(
                 )
                 if (isManager) {
                     InfoText(
-                        icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
+                        icon = Icons.Filled.Bolt,
                         title = stringResource(R.string.home_hook_mode),
                         content = if (Natives.hasTracepointHook()) {
                             stringResource(R.string.home_hook_mode_tracepoint)
@@ -568,7 +570,7 @@ private fun InfoCard(
                 }
                 if (systemInfo.metamodule.isNotEmpty()) {
                     InfoText(
-                        icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
+                        icon = Icons.Filled.Security,
                         title = stringResource(R.string.home_metamodule),
                         content = systemInfo.metamodule,
                     )
