@@ -147,6 +147,7 @@ fun AppProfileScreenMiuix(
                         profile = state.profile,
                         isUidGroup = state.isUidGroup,
                         isSpecialApp = state.appGroup.primary.special,
+                        isDynamicManager = state.isDynamicManager,
                         affectedApps = state.appGroup.apps,
                         onViewTemplate = actions.onViewTemplate,
                         onManageTemplate = actions.onManageTemplate,
@@ -181,7 +182,8 @@ private fun AppProfileInner(
     affectedApps: List<SuperUserViewModel.AppInfo> = emptyList(),
     onViewTemplate: (id: String) -> Unit = {},
     onManageTemplate: () -> Unit = {},
-    onSetDynamicManager: () -> Unit = {},
+    onSetDynamicManager: (Boolean) -> Unit = {},
+    isDynamicManager: Boolean = false,
     onProfileChange: (Natives.Profile) -> Unit,
 ) {
     val isRootGranted = !isSpecialApp && profile.allowSu
@@ -328,10 +330,11 @@ private fun AppProfileInner(
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
         ) {
-            ArrowPreference(
+            SwitchPreference(
                 title = stringResource(R.string.dynamic_manager),
                 summary = stringResource(R.string.dynamic_manager_set_hint),
-                onClick = onSetDynamicManager,
+                checked = isDynamicManager,
+                onCheckedChange = onSetDynamicManager,
             )
         }
 

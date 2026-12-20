@@ -168,6 +168,7 @@ fun HomePagerMiuix(
                         )
                         InfoCard(
                             systemInfo = state.systemInfo,
+                            isManager = state.isManager,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         SupportLinks(
@@ -484,6 +485,7 @@ private fun SupportLinks(
 private fun InfoCard(
     systemInfo: SystemInfo,
     modifier: Modifier = Modifier,
+    isManager: Boolean = false,
 ) {
     @Composable
     fun InfoText(
@@ -553,15 +555,17 @@ private fun InfoCard(
                     title = stringResource(R.string.home_kernel),
                     content = systemInfo.kernelVersion,
                 )
-                InfoText(
-                    icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
-                    title = stringResource(R.string.home_hook_mode),
-                    content = if (Natives.hasTracepointHook()) {
-                        stringResource(R.string.home_hook_mode_tracepoint)
-                    } else {
-                        stringResource(R.string.home_hook_mode_manual)
-                    },
-                )
+                if (isManager) {
+                    InfoText(
+                        icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),
+                        title = stringResource(R.string.home_hook_mode),
+                        content = if (Natives.hasTracepointHook()) {
+                            stringResource(R.string.home_hook_mode_tracepoint)
+                        } else {
+                            stringResource(R.string.home_hook_mode_manual)
+                        },
+                    )
+                }
                 if (systemInfo.metamodule.isNotEmpty()) {
                     InfoText(
                         icon = MiuixIcons.Symbol.Security2.toImageVector(weight = SymbolWeights.Medium),

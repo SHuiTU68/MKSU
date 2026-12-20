@@ -22,6 +22,8 @@ import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
+import me.weishu.kernelsu.ui.screen.settings.clearDynamicManager
+import me.weishu.kernelsu.ui.screen.settings.getDynamicManagerPackage
 import me.weishu.kernelsu.ui.screen.settings.isRootManagerApk
 import me.weishu.kernelsu.ui.screen.settings.setDynamicManagerApk
 import me.weishu.kernelsu.ui.util.forceStopApp
@@ -73,6 +75,10 @@ fun AppProfileScreen(uid: Int) {
     var profile by rememberSaveable(uid, packageName) {
         mutableStateOf(initialProfile)
     }
+    var isDynamicManager by remember(uid, packageName) { mutableStateOf(false) }
+    LaunchedEffect(packageName) {
+        isDynamicManager = getDynamicManagerPackage() == packageName
+    }
 
     val failToUpdateAppProfile = stringResource(R.string.failed_to_update_app_profile).format(primaryAppInfo.label)
     val failToUpdateSepolicy = stringResource(R.string.failed_to_update_sepolicy).format(primaryAppInfo.label)
@@ -80,6 +86,7 @@ fun AppProfileScreen(uid: Int) {
     val dynamicManagerSet = stringResource(R.string.dynamic_manager_set_success).format(primaryAppInfo.label)
     val dynamicManagerNotManager = stringResource(R.string.dynamic_manager_not_manager).format(primaryAppInfo.label)
     val dynamicManagerFailed = stringResource(R.string.dynamic_manager_set_failed).format(primaryAppInfo.label)
+    val dynamicManagerCleared = stringResource(R.string.dynamic_manager_clear_success).format(primaryAppInfo.label)
 
     fun showMessage(message: String) {
         scope.launch {
@@ -97,6 +104,7 @@ fun AppProfileScreen(uid: Int) {
         profile = profile,
         appGroup = appGroup,
         sharedUserId = sharedUserId,
+        isDynamicManager = isDynamicManager,
     )
 
     val actions = AppProfileActions(
@@ -112,11 +120,19 @@ fun AppProfileScreen(uid: Int) {
         onManageTemplate = {
             navigator.push(Route.AppProfileTemplate)
         },
-        onSetDynamicManager = {
+        onSetDynamicManager = { enabled ->
             scope.launch {
-                if (!isRootManagerApk(primaryAppInfo.packageInfo)) {
+                if (!enabled) {
+                    if (clearDynamicManager()) {
+                        isDynamicManager = false
+                        showMessage(dynamicManagerCleared)
+                    } else {
+                        showMessage(dynamicManagerFailed)
+                    }
+                } else if (!isRootManagerApk(primaryAppInfo.packageInfo)) {
                     showMessage(dynamicManagerNotManager)
                 } else if (setDynamicManagerApk(primaryAppInfo.packageInfo)) {
+                    isDynamicManager = true
                     showMessage(dynamicManagerSet)
                 } else {
                     showMessage(dynamicManagerFailed)

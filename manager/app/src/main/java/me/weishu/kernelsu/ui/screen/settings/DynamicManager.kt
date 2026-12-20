@@ -34,3 +34,9 @@ suspend fun setDynamicManagerApk(packageInfo: PackageInfo): Boolean {
     runKsudCommand("dynamic-manager set-apk $apkPath")
     return getDynamicManagerPackage() == packageInfo.packageName
 }
+
+/** Clear the kernel's dynamic manager registration; true when no manager is registered anymore. */
+suspend fun clearDynamicManager(): Boolean {
+    runKsudCommand("dynamic-manager clear")
+    return getDynamicManagerPackage() == null
+}

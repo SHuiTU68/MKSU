@@ -396,4 +396,5 @@
     <string name="dynamic_manager_set_success">%s is now the dynamic manager</string>
     <string name="dynamic_manager_not_manager">Failed: %s is not a root manager</string>
     <string name="dynamic_manager_set_failed">Failed to set %s as dynamic manager</string>
+    <string name="dynamic_manager_clear_success">Cleared: %s is no longer the dynamic manager</string>
 </resources>

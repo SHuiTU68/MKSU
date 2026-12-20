@@ -390,4 +390,5 @@
     <string name="dynamic_manager_set_success">已将 %s 设为动态管理器</string>
     <string name="dynamic_manager_not_manager">设置失败：%s 不是 Root 管理器</string>
     <string name="dynamic_manager_set_failed">设置动态管理器失败：%s</string>
+    <string name="dynamic_manager_clear_success">已取消 %s 的动态管理器资格</string>
 </resources>

@@ -11,6 +11,7 @@ data class AppProfileUiState(
     val profile: Natives.Profile,
     val appGroup: GroupedApps,
     val sharedUserId: String,
+    val isDynamicManager: Boolean = false,
 ) {
     val isUidGroup get() = appGroup.apps.size > 1
 }
@@ -23,6 +24,6 @@ data class AppProfileActions(
     val onRestartApp: (String, Int) -> Unit,
     val onViewTemplate: (String) -> Unit,
     val onManageTemplate: () -> Unit,
-    val onSetDynamicManager: () -> Unit,
+    val onSetDynamicManager: (Boolean) -> Unit,
     val onProfileChange: (Natives.Profile) -> Unit,
 )

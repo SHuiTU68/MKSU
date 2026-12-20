@@ -131,7 +131,7 @@ fun HomePagerMaterial(
                 state = state,
                 actions = actions,
             )
-            InfoCard(systemInfo = state.systemInfo)
+            InfoCard(systemInfo = state.systemInfo, isManager = state.isManager)
             SupportLinks(onOpenUrl = actions.onOpenUrl)
             Spacer(
                 Modifier.height(
@@ -390,6 +390,7 @@ private fun SupportLinks(
 private fun InfoCard(
     systemInfo: SystemInfo,
     modifier: Modifier = Modifier,
+    isManager: Boolean = false,
 ) {
     @Composable
     fun InfoCardItem(
@@ -445,16 +446,18 @@ private fun InfoCard(
                     content = systemInfo.kernelVersion,
                 )
             }
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.Bolt,
-                    label = stringResource(R.string.home_hook_mode),
-                    content = if (Natives.hasTracepointHook()) {
-                        stringResource(R.string.home_hook_mode_tracepoint)
-                    } else {
-                        stringResource(R.string.home_hook_mode_manual)
-                    },
-                )
+            if (isManager) {
+                item {
+                    InfoCardItem(
+                        icon = Icons.Filled.Bolt,
+                        label = stringResource(R.string.home_hook_mode),
+                        content = if (Natives.hasTracepointHook()) {
+                            stringResource(R.string.home_hook_mode_tracepoint)
+                        } else {
+                            stringResource(R.string.home_hook_mode_manual)
+                        },
+                    )
+                }
             }
             if (systemInfo.metamodule.isNotEmpty()) {
                 item {
