@@ -1,5 +1,6 @@
 package me.weishu.kernelsu.ui.component.couix
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
@@ -15,11 +16,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
@@ -103,7 +107,6 @@ fun LingdongHost(
             if (state.energy <= 0.0001f) {
                 snapshotFlow { scrollPosition(listState) }
                     .first { it != previousPosition }
-                previousTime = 0L
             }
             withFrameNanos { frameTime ->
                 val position = scrollPosition(listState)
@@ -161,7 +164,12 @@ fun LingdongRow(
                         val taper = if (state.direction > 0f) progress else 1f - progress
                         scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
                     }
-                },
+                }
+                // With the COUI Group container made transparent the row itself
+                // carries the card surface, clipped to its rounded shape, so the
+                // horizontal taper reveals real gaps between rows.
+                .clip(CouiPageDefaults.shape)
+                .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
         ) {
             content()
         }

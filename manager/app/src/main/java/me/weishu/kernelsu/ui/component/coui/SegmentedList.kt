@@ -71,6 +71,7 @@ import com.itos.coui.theme.CouiTheme
 import kotlinx.coroutines.launch
 import me.weishu.kernelsu.ui.util.contrastRatio
 import me.weishu.kernelsu.ui.component.couix.LingdongRow
+import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
 
@@ -95,11 +96,12 @@ fun SegmentedColumn(
 ) {
     if (content.isEmpty()) return
 
+    val lingdong = LocalEnableLingdongContinuation.current
     CouiListGroup(modifier, title, footer) {
         content.forEachIndexed { index, itemContent ->
             LingdongRow {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (index > 0) CouiDivider(startIndent = couiDividerStartIndent)
+                    if (index > 0 && !lingdong) CouiDivider(startIndent = couiDividerStartIndent)
                     CompositionLocalProvider(
                         LocalCouiItemEdges provides couiGroupItemEdges(index == 0, index == content.lastIndex),
                         content = itemContent,
@@ -141,6 +143,7 @@ fun SegmentedColumn(
 
     val firstVisible = entries.indexOfFirst { it.visible }
     val lastVisible = entries.indexOfLast { it.visible }
+    val lingdong = LocalEnableLingdongContinuation.current
     CouiListGroup(modifier, title, footer) {
         entries.forEachIndexed { index, entry ->
             key(entry.key) {
@@ -151,7 +154,7 @@ fun SegmentedColumn(
                 ) {
                     LingdongRow {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            if (firstVisible >= 0 && index > firstVisible) CouiDivider()
+                            if (firstVisible >= 0 && index > firstVisible && !lingdong) CouiDivider()
                             CompositionLocalProvider(
                                 LocalCouiItemEdges provides couiGroupItemEdges(index == firstVisible, index == lastVisible),
                                 content = entry.content,
