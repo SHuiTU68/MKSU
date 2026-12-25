@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,10 +46,11 @@ import me.weishu.kernelsu.data.pathhide.PathHideInputError
 import me.weishu.kernelsu.data.pathhide.PathHideInputs
 import me.weishu.kernelsu.data.pathhide.PathHideStatus
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
-import me.weishu.kernelsu.ui.component.coui.ManagerActionButton
-import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
-import me.weishu.kernelsu.ui.component.coui.SegmentedListItem
-import me.weishu.kernelsu.ui.component.coui.SegmentedSwitchItem
+import me.weishu.kernelsu.ui.component.couix.CouixActionButton
+import me.weishu.kernelsu.ui.component.couix.CouixGroup
+import me.weishu.kernelsu.ui.component.couix.CouixItem
+import me.weishu.kernelsu.ui.component.couix.CouixNote
+import me.weishu.kernelsu.ui.component.couix.CouixSwitchItem
 import me.weishu.kernelsu.ui.component.couix.LingdongHost
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
@@ -153,7 +153,7 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                 Column {
                     Text(text = path, fontFamily = FontFamily.Monospace)
                     Spacer(Modifier.height(8.dp))
-                    MiuixText(text = stringResource(R.string.path_hide_remove_confirm))
+                    CouixNote(text = stringResource(R.string.path_hide_remove_confirm))
                 }
             },
         )
@@ -168,7 +168,7 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                 viewModel.clear()
             },
             content = {
-                MiuixText(text = stringResource(R.string.path_hide_clear_confirm))
+                CouixNote(text = stringResource(R.string.path_hide_clear_confirm))
             },
         )
     }
@@ -232,20 +232,18 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                     item {
                         Column(modifier = Modifier.padding(top = 8.dp)) {
                             if (state.loading && !state.hasLoaded) {
-                                Text(
+                                CouixNote(
                                     text = stringResource(R.string.path_hide_loading),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colorScheme.onSurfaceVariantActions,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 )
                             }
-                            SegmentedColumn(
+                            CouixGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 4.dp, start = 4.dp, end = 4.dp),
                             ) {
                                 item {
-                                    SegmentedSwitchItem(
+                                    CouixSwitchItem(
                                         icon = Icons.Filled.FolderOff,
                                         title = stringResource(R.string.path_hide_enable),
                                         summary = enableSummary(status),
@@ -255,38 +253,37 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                                     )
                                 }
                                 item {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_backend)) },
-                                        supportingContent = { Text(stringResource(R.string.path_hide_backend_summary)) },
-                                        leadingContent = { Icon(Icons.Filled.Info, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_backend),
+                                        summary = stringResource(R.string.path_hide_backend_summary),
+                                        icon = Icons.Filled.Info,
                                     )
                                 }
                                 item {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_kernel_state)) },
-                                        supportingContent = { Text(kernelStateSummary(status)) },
-                                        leadingContent = { Icon(Icons.Filled.Info, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_kernel_state),
+                                        summary = kernelStateSummary(status),
+                                        icon = Icons.Filled.Info,
                                     )
                                 }
                                 item(visible = status.pendingReboot) {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_pending_reboot)) },
-                                        leadingContent = { Icon(Icons.Filled.Warning, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_pending_reboot),
+                                        icon = Icons.Filled.Warning,
                                     )
                                 }
                             }
 
                             errorLines(status).takeIf { it.isNotEmpty() }?.let { lines ->
-                                Text(
+                                CouixNote(
                                     text = lines.joinToString("\n"),
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    error = true,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 )
                             }
 
                             Spacer(Modifier.height(16.dp))
-                            SegmentedColumn(
+                            CouixGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 4.dp, end = 4.dp),
@@ -297,46 +294,45 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                                 ),
                             ) {
                                 item {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_add)) },
-                                        supportingContent = { Text(stringResource(R.string.path_hide_add_summary)) },
-                                        leadingContent = { Icon(Icons.Filled.Add, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_add),
+                                        summary = stringResource(R.string.path_hide_add_summary),
+                                        icon = Icons.Filled.Add,
                                         enabled = canEdit,
                                         onClick = { showAdd = true },
                                     )
                                 }
                                 item {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_batch_add)) },
-                                        supportingContent = { Text(stringResource(R.string.path_hide_batch_add_summary)) },
-                                        leadingContent = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_batch_add),
+                                        summary = stringResource(R.string.path_hide_batch_add_summary),
+                                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                                         enabled = canEdit,
                                         onClick = { showBatch = true },
                                     )
                                 }
                                 if (status.saved.paths.isEmpty()) {
                                     item {
-                                        SegmentedListItem(
-                                            headlineContent = { Text(stringResource(R.string.path_hide_no_paths)) },
-                                            leadingContent = { Icon(Icons.Filled.FolderOff, null) },
+                                        CouixItem(
+                                            title = stringResource(R.string.path_hide_no_paths),
+                                            icon = Icons.Filled.FolderOff,
                                             enabled = false,
                                         )
                                     }
                                 } else {
                                     status.saved.paths.forEach { path ->
                                         item(key = path) {
-                                            SegmentedListItem(
-                                                headlineContent = { Text(path) },
-                                                leadingContent = { Icon(Icons.Filled.FolderOff, null) },
+                                            CouixItem(
+                                                title = path,
+                                                icon = Icons.Filled.FolderOff,
+                                                enabled = canEdit,
                                                 trailingContent = {
-                                                    ManagerActionButton(
+                                                    CouixActionButton(
+                                                        text = stringResource(R.string.path_hide_remove),
                                                         onClick = { deletingPath = path },
                                                         enabled = canEdit,
-                                                    ) {
-                                                        Text(stringResource(R.string.path_hide_remove))
-                                                    }
+                                                    )
                                                 },
-                                                enabled = canEdit,
                                                 onClick = { editingPath = path },
                                             )
                                         }
@@ -345,25 +341,25 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                             }
 
                             Spacer(Modifier.height(16.dp))
-                            SegmentedColumn(
+                            CouixGroup(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(start = 4.dp, end = 4.dp),
                             ) {
                                 item(visible = status.configured) {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_apply_saved)) },
-                                        supportingContent = { Text(stringResource(R.string.path_hide_apply_saved_summary)) },
-                                        leadingContent = { Icon(Icons.Filled.Refresh, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_apply_saved),
+                                        summary = stringResource(R.string.path_hide_apply_saved_summary),
+                                        icon = Icons.Filled.Refresh,
                                         enabled = canEdit && !status.susfsBlocked,
                                         onClick = viewModel::apply,
                                     )
                                 }
                                 item(visible = canClear) {
-                                    SegmentedListItem(
-                                        headlineContent = { Text(stringResource(R.string.path_hide_clear)) },
-                                        supportingContent = { Text(stringResource(R.string.path_hide_clear_summary)) },
-                                        leadingContent = { Icon(Icons.Filled.DeleteSweep, null) },
+                                    CouixItem(
+                                        title = stringResource(R.string.path_hide_clear),
+                                        summary = stringResource(R.string.path_hide_clear_summary),
+                                        icon = Icons.Filled.DeleteSweep,
                                         enabled = canClear,
                                         onClick = { confirmClear = true },
                                     )
@@ -375,15 +371,13 @@ internal fun PathHideMiuix(state: PathHideUiState, viewModel: PathHideViewModel)
                             } else {
                                 null
                             }
-                            Text(
+                            CouixNote(
                                 text = listOfNotNull(
                                     stringResource(R.string.path_hide_visibility_note),
                                     stringResource(R.string.path_hide_scope_note, stringResource(R.string.profile_umount_modules)),
                                     stringResource(R.string.path_hide_version_note),
                                     compatNote,
                                 ).joinToString("\n\n"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariantActions,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             )
                             Spacer(Modifier.height(16.dp))
@@ -463,20 +457,16 @@ private fun PathDialogMiuix(
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
                 when {
-                    duplicate -> Text(
-                        stringResource(R.string.path_hide_path_exists),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                    duplicate -> CouixNote(
+                        text = stringResource(R.string.path_hide_path_exists),
+                        error = true,
                     )
-                    invalid -> Text(
-                        stringResource(R.string.path_hide_path_invalid),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                    invalid -> CouixNote(
+                        text = stringResource(R.string.path_hide_path_invalid),
+                        error = true,
                     )
-                    else -> Text(
-                        stringResource(R.string.path_hide_scope_note, stringResource(R.string.profile_umount_modules)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colorScheme.onSurfaceVariantActions,
+                    else -> CouixNote(
+                        text = stringResource(R.string.path_hide_scope_note, stringResource(R.string.profile_umount_modules)),
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -530,20 +520,16 @@ private fun BatchPathDialogMiuix(
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                 )
                 when {
-                    error != null -> Text(
-                        stringResource(R.string.path_hide_batch_invalid, error),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                    error != null -> CouixNote(
+                        text = stringResource(R.string.path_hide_batch_invalid, error),
+                        error = true,
                     )
-                    parsed.isSuccess -> Text(
-                        stringResource(R.string.path_hide_batch_count, parsed.getOrThrow().size),
-                        style = MaterialTheme.typography.bodySmall,
+                    parsed.isSuccess -> CouixNote(
+                        text = stringResource(R.string.path_hide_batch_count, parsed.getOrThrow().size),
                     )
                 }
-                Text(
-                    stringResource(R.string.path_hide_batch_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorScheme.onSurfaceVariantActions,
+                CouixNote(
+                    text = stringResource(R.string.path_hide_batch_hint),
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.SpaceBetween) {

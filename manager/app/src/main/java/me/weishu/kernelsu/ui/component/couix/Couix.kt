@@ -2,16 +2,20 @@ package me.weishu.kernelsu.ui.component.couix
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import me.weishu.kernelsu.ui.component.coui.ManagerActionButton
 import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
 import me.weishu.kernelsu.ui.component.coui.SegmentedColumnScope
 import me.weishu.kernelsu.ui.component.coui.SegmentedDropdownItem
 import me.weishu.kernelsu.ui.component.coui.SegmentedListItem
 import me.weishu.kernelsu.ui.component.coui.SegmentedSwitchItem
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * COUIX — the unified component layer of the COUIX interface style.
@@ -44,12 +48,16 @@ fun CouixItem(
     summary: String? = null,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     SegmentedListItem(
         onClick = onClick,
+        enabled = enabled,
         headlineContent = { Text(title) },
         supportingContent = summary?.let { { Text(it) } },
         leadingContent = icon?.let { { Icon(it, title, modifier = Modifier.size(24.dp)) } },
+        trailingContent = trailingContent,
     )
 }
 
@@ -92,5 +100,39 @@ fun CouixDropdownItem(
         enabled = enabled,
         selectedIndex = selectedIndex,
         onItemSelected = onItemSelected,
+    )
+}
+
+/** COUIX compact action button for row trailing content and inline actions. */
+@Composable
+fun CouixActionButton(
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    ManagerActionButton(
+        onClick = onClick,
+        enabled = enabled,
+    ) {
+        Text(text)
+    }
+}
+
+/** COUIX note/paragraph text for footers, hints, errors and status lines. */
+@Composable
+fun CouixNote(
+    text: String,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+) {
+    MiuixText(
+        text = text,
+        modifier = modifier,
+        style = MiuixTheme.textStyles.footnote1,
+        color = if (error) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MiuixTheme.colorScheme.onSurfaceVariantSummary
+        },
     )
 }

@@ -20,9 +20,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.FolderOff
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Security
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
@@ -30,9 +29,9 @@ import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.viewmodel.SettingsViewModel
-import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
-import me.weishu.kernelsu.ui.component.coui.SegmentedListItem
-import me.weishu.kernelsu.ui.component.coui.SegmentedSwitchItem
+import me.weishu.kernelsu.ui.component.couix.CouixGroup
+import me.weishu.kernelsu.ui.component.couix.CouixItem
+import me.weishu.kernelsu.ui.component.couix.CouixSwitchItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -41,7 +40,6 @@ import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -98,7 +96,7 @@ fun FeatureSettingsMiuixScreen() {
                 overscrollEffect = null,
             ) {
                 item {
-                    SegmentedColumn(
+                    CouixGroup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp, start = 4.dp, end = 4.dp),
@@ -110,12 +108,13 @@ fun FeatureSettingsMiuixScreen() {
                                 "forced" -> stringResource(id = R.string.feature_status_forced_summary)
                                 else -> stringResource(id = R.string.settings_selinux_hide_summary)
                             }
-                            SegmentedSwitchItem(
-                            title = stringResource(id = R.string.settings_selinux_hide),
-                            summary = selinuxHideSummary,
-                            checked = uiState.isSelinuxHideEnabled,
-                            onCheckedChange = viewModel::setSelinuxHideEnabled,
-                            enabled = uiState.selinuxHideStatus == "supported"
+                            CouixSwitchItem(
+                                title = stringResource(id = R.string.settings_selinux_hide),
+                                summary = selinuxHideSummary,
+                                icon = Icons.Filled.Security,
+                                checked = uiState.isSelinuxHideEnabled,
+                                onCheckedChange = viewModel::setSelinuxHideEnabled,
+                                enabled = uiState.selinuxHideStatus == "supported",
                             )
                         }
                         item {
@@ -125,12 +124,13 @@ fun FeatureSettingsMiuixScreen() {
                                 "forced" -> stringResource(id = R.string.feature_status_forced_summary)
                                 else -> stringResource(id = R.string.settings_avc_spoof_summary)
                             }
-                            SegmentedSwitchItem(
-                            title = stringResource(id = R.string.settings_avc_spoof),
-                            summary = avcSpoofSummary,
-                            checked = uiState.isAvcSpoofEnabled,
-                            onCheckedChange = viewModel::setAvcSpoofEnabled,
-                            enabled = uiState.avcSpoofStatus == "supported"
+                            CouixSwitchItem(
+                                title = stringResource(id = R.string.settings_avc_spoof),
+                                summary = avcSpoofSummary,
+                                icon = Icons.Filled.Security,
+                                checked = uiState.isAvcSpoofEnabled,
+                                onCheckedChange = viewModel::setAvcSpoofEnabled,
+                                enabled = uiState.avcSpoofStatus == "supported",
                             )
                         }
                         item {
@@ -140,21 +140,21 @@ fun FeatureSettingsMiuixScreen() {
                                 "forced" -> stringResource(id = R.string.feature_status_forced_summary)
                                 else -> stringResource(id = R.string.settings_hide_mounts_summary)
                             }
-                            SegmentedSwitchItem(
-                            title = stringResource(id = R.string.settings_hide_mounts),
-                            summary = hideMountsSummary,
-                            checked = uiState.isHideMountsEnabled,
-                            onCheckedChange = viewModel::setHideMountsEnabled,
-                            enabled = uiState.hideMountsStatus == "supported"
+                            CouixSwitchItem(
+                                title = stringResource(id = R.string.settings_hide_mounts),
+                                summary = hideMountsSummary,
+                                icon = Icons.Filled.Security,
+                                checked = uiState.isHideMountsEnabled,
+                                onCheckedChange = viewModel::setHideMountsEnabled,
+                                enabled = uiState.hideMountsStatus == "supported",
                             )
                         }
                         item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(id = R.string.settings_path_hide)) },
-                                supportingContent = { Text(stringResource(id = R.string.settings_path_hide_summary)) },
-                                leadingContent = { Icon(Icons.Filled.FolderOff, null) },
-                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                                onClick = { navigator.push(Route.PathHide) }
+                            CouixItem(
+                                title = stringResource(id = R.string.settings_path_hide),
+                                summary = stringResource(id = R.string.settings_path_hide_summary),
+                                icon = Icons.Filled.FolderOff,
+                                onClick = { navigator.push(Route.PathHide) },
                             )
                         }
                     }
