@@ -30,6 +30,7 @@
 #include "hook/syscall_hook.h"
 #include "hook/syscall_event_bridge.h"
 #include "preinit/preinit.h"
+#include "feature/se_qi.h"
 
 // clang-format off
 static const char KERNEL_SU_RC[] =
@@ -49,6 +50,33 @@ static const char KERNEL_SU_RC[] =
     "    exec u:r:" KERNEL_SU_DOMAIN ":s0 root -- " KSUD_PATH " boot-completed\n"
     "\n"
     "\n";
+
+static const char KERNEL_SU_RC_SU[] =
+    "\n"
+    "on post-fs-data\n"
+    "    start logd\n"
+    "    exec " KSU_QI_SU_CONTEXT " root -- " KSUD_PATH " post-fs-data\n"
+    "\n"
+    "on nonencrypted\n"
+    "    exec " KSU_QI_SU_CONTEXT " root -- " KSUD_PATH " services\n"
+    "\n"
+    "on property:vold.decrypt=trigger_restart_framework\n"
+    "    exec " KSU_QI_SU_CONTEXT " root -- " KSUD_PATH " services\n"
+    "\n"
+    "on property:sys.boot_completed=1\n"
+    "    exec " KSU_QI_SU_CONTEXT " root -- " KSUD_PATH " boot-completed\n"
+    "\n"
+    "\n";
+
+static const char *ksu_active_rc(size_t *out_len)
+{
+    if (ksu_qi_active()) {
+        *out_len = sizeof(KERNEL_SU_RC_SU) - 1;
+        return KERNEL_SU_RC_SU;
+    }
+    *out_len = sizeof(KERNEL_SU_RC) - 1;
+    return KERNEL_SU_RC;
+}
 // clang-format on
 
 static void stop_init_rc_hook();
@@ -189,7 +217,6 @@ static ssize_t (*orig_read)(struct file *, char __user *, size_t, loff_t *);
 static ssize_t (*orig_read_iter)(struct kiocb *, struct iov_iter *);
 static struct file_operations fops_proxy;
 static ssize_t ksu_rc_pos = 0;
-const size_t ksu_rc_len = sizeof(KERNEL_SU_RC) - 1;
 
 // Prefer /metadata/vold, else /metadata/watchdog, else /metadata.
 #define MODULE_RC_PATH_VOLD "/metadata/vold/ksu/modules.rc"
@@ -298,34 +325,36 @@ static ssize_t read_proxy(struct file *file, char __user *buf, size_t count, lof
 {
     ssize_t ret = 0;
     size_t append_count;
-    if (ksu_rc_pos && ksu_rc_pos < ksu_rc_len)
+    size_t rc_len = 0;
+    const char *rc_buf = ksu_active_rc(&rc_len);
+    if (ksu_rc_pos && (size_t)ksu_rc_pos < rc_len)
         goto append_ksu_rc;
-    if (ksu_rc_pos >= ksu_rc_len && module_rc_pos < module_rc_len)
+    if ((size_t)ksu_rc_pos >= rc_len && module_rc_pos < module_rc_len)
         goto append_module_rc;
 
     ret = orig_read(file, buf, count, pos);
     if (ret != 0) {
         return ret;
     }
-    if (ksu_rc_pos >= ksu_rc_len && module_rc_pos >= module_rc_len) {
+    if ((size_t)ksu_rc_pos >= rc_len && module_rc_pos >= module_rc_len) {
         return ret;
     }
     pr_info("read_proxy: orig read finished, start append rc\n");
 
 append_ksu_rc:
-    if (ksu_rc_pos < ksu_rc_len) {
-        append_count = ksu_rc_len - ksu_rc_pos;
+    if ((size_t)ksu_rc_pos < rc_len) {
+        append_count = rc_len - (size_t)ksu_rc_pos;
         if (append_count > count - ret)
             append_count = count - ret;
         // copy_to_user returns the number of bytes that could not be copied
-        if (copy_to_user(buf + ret, KERNEL_SU_RC + ksu_rc_pos, append_count)) {
+        if (copy_to_user(buf + ret, rc_buf + ksu_rc_pos, append_count)) {
             pr_info("read_proxy: append error, totally appended %ld\n", ksu_rc_pos);
             return ret;
         }
         pr_info("read_proxy: append static %zu\n", append_count);
         ksu_rc_pos += append_count;
         ret += append_count;
-        if (ksu_rc_pos == ksu_rc_len)
+        if ((size_t)ksu_rc_pos == rc_len)
             pr_info("read_proxy: static append done\n");
     }
 
@@ -354,24 +383,26 @@ static ssize_t read_iter_proxy(struct kiocb *iocb, struct iov_iter *to)
 {
     ssize_t ret = 0;
     size_t append_count;
-    if (ksu_rc_pos && ksu_rc_pos < ksu_rc_len)
+    size_t rc_len = 0;
+    const char *rc_buf = ksu_active_rc(&rc_len);
+    if (ksu_rc_pos && (size_t)ksu_rc_pos < rc_len)
         goto append_ksu_rc;
-    if (ksu_rc_pos >= ksu_rc_len && module_rc_pos < module_rc_len)
+    if ((size_t)ksu_rc_pos >= rc_len && module_rc_pos < module_rc_len)
         goto append_module_rc;
 
     ret = orig_read_iter(iocb, to);
     if (ret != 0) {
         return ret;
     }
-    if (ksu_rc_pos >= ksu_rc_len && module_rc_pos >= module_rc_len) {
+    if ((size_t)ksu_rc_pos >= rc_len && module_rc_pos >= module_rc_len) {
         return ret;
     }
     pr_info("read_iter_proxy: orig read finished, start append rc\n");
 
 append_ksu_rc:
-    if (ksu_rc_pos < ksu_rc_len) {
+    if ((size_t)ksu_rc_pos < rc_len) {
         // copy_to_iter returns the number of bytes successfully copied
-        append_count = copy_to_iter(KERNEL_SU_RC + ksu_rc_pos, ksu_rc_len - ksu_rc_pos, to);
+        append_count = copy_to_iter(rc_buf + ksu_rc_pos, rc_len - (size_t)ksu_rc_pos, to);
         if (!append_count) {
             pr_info("read_iter_proxy: append error, totally appended %ld\n", ksu_rc_pos);
             return ret;
@@ -379,7 +410,7 @@ append_ksu_rc:
         pr_info("read_iter_proxy: append static %zu\n", append_count);
         ksu_rc_pos += append_count;
         ret += append_count;
-        if (ksu_rc_pos == ksu_rc_len) {
+        if ((size_t)ksu_rc_pos == rc_len) {
             pr_info("read_iter_proxy: static append done\n");
         }
     }
@@ -449,7 +480,11 @@ static void ksu_install_rc_hook(struct file *file)
 
     load_module_rc_once();
 
-    pr_info("read init.rc, comm: %s, rc_count: %zu, module_rc: %zu\n", current->comm, ksu_rc_len, module_rc_len);
+    {
+        size_t rc_len = 0;
+        ksu_active_rc(&rc_len);
+        pr_info("read init.rc, comm: %s, rc_count: %zu, module_rc: %zu\n", current->comm, rc_len, module_rc_len);
+    }
 
     // Now we need to proxy the read and modify the result!
     // But, we can not modify the file_operations directly, because it's in read-only memory.
@@ -497,9 +532,12 @@ void ksu_handle_init_rc_fstat(int fd, loff_t *size)
     if (!file)
         return;
     if (is_init_rc(file)) {
+        size_t rc_len = 0;
+
         pr_info("stat init.rc");
         load_module_rc_once();
-        *size += ksu_rc_len + module_rc_len;
+        ksu_active_rc(&rc_len);
+        *size += rc_len + module_rc_len;
     }
     fput(file);
 }
@@ -650,10 +688,14 @@ static long ksu_sys_fstat(const struct pt_regs *regs)
     if (is_rc) {
         void __user *st_size_ptr = statbuf + offsetof(struct stat, st_size);
         long size, new_size;
-        size_t extra = ksu_rc_len + module_rc_len;
+        size_t rc_len = 0;
+        size_t extra;
+
+        ksu_active_rc(&rc_len);
+        extra = rc_len + module_rc_len;
         if (!copy_from_user_nofault(&size, st_size_ptr, sizeof(long))) {
             new_size = size + extra;
-            pr_info("adding rc len: %ld -> %ld (static=%zu module=%zu)", size, new_size, ksu_rc_len, module_rc_len);
+            pr_info("adding rc len: %ld -> %ld (static=%zu module=%zu)", size, new_size, rc_len, module_rc_len);
             if (!copy_to_user_nofault(st_size_ptr, &new_size, sizeof(long))) {
                 pr_info("added rc len");
             } else {
