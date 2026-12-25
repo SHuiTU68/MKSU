@@ -159,6 +159,12 @@ enum Commands {
         #[command(subcommand)]
         command: Initrc,
     },
+
+    /// Manage built-in specified-path hiding
+    PathHide {
+        #[command(subcommand)]
+        command: crate::path_hide::Command,
+    },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -431,12 +437,6 @@ enum Profile {
 
     /// list all templates
     ListTemplates,
-
-    /// Manage built-in specified-path hiding
-    PathHide {
-        #[command(subcommand)]
-        command: crate::path_hide::Command,
-    },
 }
 
 #[derive(clap::Subcommand, Debug)]
