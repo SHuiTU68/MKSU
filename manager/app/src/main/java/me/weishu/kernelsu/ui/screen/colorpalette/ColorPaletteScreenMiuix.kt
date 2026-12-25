@@ -533,9 +533,9 @@ private fun ThemeModeIllustration(dark: Boolean, wide: Boolean, colors: Colors?,
 
 @Composable
 private fun ThemeSettingsGroup(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
-    Column {
-        SmallTitle(text = stringResource(title))
-        LingdongRow(card = false) {
+    LingdongRow(card = false) {
+        Column {
+            SmallTitle(text = stringResource(title))
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
