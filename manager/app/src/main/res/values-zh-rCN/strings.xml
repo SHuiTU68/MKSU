@@ -376,7 +376,7 @@
     <string name="home_metamodule">元模块</string>
     <string name="settings_floating_bottom_bar_summary">底栏悬浮在内容之上</string>
     <string name="settings_features">功能设置</string>
-    <string name="settings_features_summary">AVC 伪装、隐藏挂载记录与 SELinux 隐藏</string>
+    <string name="settings_features_summary">AVC 伪装、隐藏挂载记录、SELinux 隐藏与路径隐藏</string>
     <string name="settings_avc_spoof">AVC 日志伪装</string>
     <string name="settings_avc_spoof_summary">将 SELinux 拒绝日志中的 su 域改写为 priv_app</string>
     <string name="settings_hide_mounts">隐藏挂载记录</string>

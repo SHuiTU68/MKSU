@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
@@ -28,10 +30,12 @@ import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
 import me.weishu.kernelsu.ui.component.material.SegmentedColumn
+import me.weishu.kernelsu.ui.component.material.SegmentedListItem
 import me.weishu.kernelsu.ui.component.material.SegmentedSwitchItem
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.viewmodel.SettingsViewModel
 
 @Composable
@@ -116,6 +120,15 @@ private fun FeatureSettingsMaterialScreen() {
                             enabled = uiState.hideMountsStatus == "supported",
                             checked = uiState.isHideMountsEnabled,
                             onCheckedChange = viewModel::setHideMountsEnabled
+                        )
+                    },
+                    {
+                        SegmentedListItem(
+                            headlineContent = { Text(stringResource(id = R.string.settings_path_hide)) },
+                            supportingContent = { Text(stringResource(id = R.string.settings_path_hide_summary)) },
+                            leadingContent = { Icon(Icons.Filled.FolderOff, null) },
+                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                            onClick = { navigator.push(Route.PathHide) }
                         )
                     }
                 )

@@ -19,13 +19,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material3.Text
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
+import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import me.weishu.kernelsu.ui.viewmodel.SettingsViewModel
 import me.weishu.kernelsu.ui.component.coui.SegmentedColumn
+import me.weishu.kernelsu.ui.component.coui.SegmentedListItem
 import me.weishu.kernelsu.ui.component.coui.SegmentedSwitchItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -140,6 +146,15 @@ fun FeatureSettingsMiuixScreen() {
                             checked = uiState.isHideMountsEnabled,
                             onCheckedChange = viewModel::setHideMountsEnabled,
                             enabled = uiState.hideMountsStatus == "supported"
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(id = R.string.settings_path_hide)) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_path_hide_summary)) },
+                                leadingContent = { Icon(Icons.Filled.FolderOff, null) },
+                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                                onClick = { navigator.push(Route.PathHide) }
                             )
                         }
                     }
