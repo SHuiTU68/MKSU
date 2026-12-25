@@ -236,8 +236,9 @@ fn remove_config() -> Result<()> {
 
 fn current_boot_id() -> String {
     fs::read_to_string(BOOT_ID_PATH)
-        .map(|value| value.trim().to_owned())
         .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
 
 fn read_runtime() -> Result<Option<RuntimeState>> {
