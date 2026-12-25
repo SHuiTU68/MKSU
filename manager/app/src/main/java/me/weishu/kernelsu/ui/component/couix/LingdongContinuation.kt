@@ -18,12 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -99,8 +94,9 @@ private fun scrollPosition(listState: LazyListState): Float {
 }
 
 /**
- * Hosts the [LingdongRow] children of one screen-level list. Renders its content untouched when
- * the effect is disabled.
+ * Hosts the [LingdongRow] children of one screen-level list. The wrapper structure stays
+ * stable whether the effect is enabled or not, so toggling the setting never recreates the
+ * list items (including switch animations).
  */
 @Composable
 fun LingdongHost(
@@ -108,11 +104,7 @@ fun LingdongHost(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    if (!LocalEnableLingdongContinuation.current) {
-        content()
-        return
-    }
-
+    val enabled = LocalEnableLingdongContinuation.current
     val state = remember { LingdongState() }
     val maxSpeed = with(LocalDensity.current) { FULL_TAPER_SPEED_DP_PER_SECOND.dp.toPx() }
 
@@ -123,12 +115,16 @@ fun LingdongHost(
             state.viewportBottom = top + coordinates.size.height.toFloat()
         },
     ) {
-        CompositionLocalProvider(LocalLingdongState provides state) {
+        CompositionLocalProvider(LocalLingdongState provides state.takeIf { enabled }) {
             content()
         }
     }
 
-    LaunchedEffect(listState, maxSpeed) {
+    LaunchedEffect(listState, maxSpeed, enabled) {
+        if (!enabled) {
+            state.energy = 0f
+            return@LaunchedEffect
+        }
         var previousPosition = Float.NaN
         var previousTime = 0L
         while (isActive) {
@@ -161,11 +157,15 @@ fun LingdongHost(
 
 /**
  * Wraps a single list row so that it takes part in [LingdongHost]'s taper when enabled and stays
- * a plain composable otherwise.
+ * a plain composable otherwise. The row keeps the same composition structure in both states, so
+ * enabling or disabling the effect does not recreate row content.
  *
  * With [card] (COUI lists) the row fades in its own rounded card surface as the scroll energy
  * rises, while the group container fades out (see CouiListGroup). At rest the original grouped
  * card is untouched, so turning the effect on does not change the idle appearance.
+ *
+ * Row content (including text and controls) scales horizontally together with the card so the
+ * whole component tapers as one piece.
  */
 @Composable
 fun LingdongRow(
@@ -174,13 +174,7 @@ fun LingdongRow(
     content: @Composable () -> Unit,
 ) {
     val state = LocalLingdongState.current
-    if (state == null) {
-        content()
-        return
-    }
     val location = remember { LingdongLocation() }
-    val cornerRadius = with(LocalDensity.current) { (if (card) 10.dp else 16.dp).toPx() }
-    val clipRegion = remember { Path() }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -189,14 +183,12 @@ fun LingdongRow(
             },
     ) {
         if (card) {
-            // The card backdrop tapers on its own layer so the row content is never squashed
-            // horizontally. Content below only slides and clips against the shrinking card.
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .graphicsLayer {
-                        alpha = lingdongCardMix(state.energy)
-                        scaleX = state.rowScale(location)
+                        alpha = state?.let { lingdongCardMix(it.energy) } ?: 0f
+                        scaleX = state?.rowScale(location) ?: 1f
                     }
                     .clip(RoundedCornerShape(10.dp))
                     .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
@@ -205,31 +197,11 @@ fun LingdongRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawWithContent {
-                    val scale = state.rowScale(location)
-                    if (scale >= 0.999f) {
-                        drawContent()
-                    } else {
-                        val inset = size.width * (1f - scale) / 2f
-                        val visibleWidth = size.width - inset * 2f
-                        val radius = minOf(cornerRadius, visibleWidth / 2f, size.height / 2f)
-                        clipRegion.reset()
-                        clipRegion.addRoundRect(
-                            RoundRect(
-                                left = inset,
-                                top = 0f,
-                                right = size.width - inset,
-                                bottom = size.height,
-                                cornerRadius = CornerRadius(radius, radius),
-                            ),
-                        )
-                        clipPath(clipRegion) {
-                            translate(left = inset) {
-                                this@drawWithContent.drawContent()
-                            }
-                        }
-                    }
-                },
+                .graphicsLayer {
+                    scaleX = state?.rowScale(location) ?: 1f
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                }
+                .then(if (card) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier),
         ) {
             content()
         }

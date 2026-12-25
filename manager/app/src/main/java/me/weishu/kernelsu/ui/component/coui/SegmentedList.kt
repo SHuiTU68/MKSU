@@ -74,7 +74,6 @@ import me.weishu.kernelsu.ui.util.contrastRatio
 import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.couix.LocalLingdongState
 import me.weishu.kernelsu.ui.component.couix.lingdongCardMix
-import me.weishu.kernelsu.ui.theme.LocalEnableLingdongContinuation
 
 val LocalListItemShapes = compositionLocalOf<ListItemShapes?> { null }
 
@@ -105,16 +104,13 @@ fun SegmentedColumn(
             LingdongRow {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     if (index > 0) {
-                        val state = lingdongState
-                        if (state == null) {
-                            CouiDivider(startIndent = couiDividerStartIndent)
-                        } else {
-                            // Dividers fade out while rows separate into their own cards.
-                            CouiDivider(
-                                Modifier.graphicsLayer { alpha = 1f - lingdongCardMix(state.energy) },
-                                startIndent = couiDividerStartIndent,
-                            )
-                        }
+                        // Dividers fade out while rows separate into their own cards.
+                        CouiDivider(
+                            Modifier.graphicsLayer {
+                                alpha = 1f - lingdongCardMix(lingdongState?.energy ?: 0f)
+                            },
+                            startIndent = couiDividerStartIndent,
+                        )
                     }
                     CompositionLocalProvider(
                         LocalCouiItemEdges provides couiGroupItemEdges(index == 0, index == content.lastIndex),
@@ -169,14 +165,11 @@ fun SegmentedColumn(
                     LingdongRow {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (firstVisible >= 0 && index > firstVisible) {
-                                val state = lingdongState
-                                if (state == null) {
-                                    CouiDivider()
-                                } else {
-                                    CouiDivider(
-                                        Modifier.graphicsLayer { alpha = 1f - lingdongCardMix(state.energy) },
-                                    )
-                                }
+                                CouiDivider(
+                                    Modifier.graphicsLayer {
+                                        alpha = 1f - lingdongCardMix(lingdongState?.energy ?: 0f)
+                                    },
+                                )
                             }
                             CompositionLocalProvider(
                                 LocalCouiItemEdges provides couiGroupItemEdges(index == firstVisible, index == lastVisible),
