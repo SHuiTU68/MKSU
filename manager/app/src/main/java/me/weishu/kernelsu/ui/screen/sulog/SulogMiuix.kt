@@ -59,6 +59,8 @@ import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
 import me.weishu.kernelsu.ui.component.miuix.WarningCard
 import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
@@ -242,20 +244,22 @@ fun SulogScreenMiuix(
         searchStatus.SearchPager(
             onSearchStatusChange = ::onSearchStatusChange,
         ) { searchListState, searchPadding ->
-            LazyColumn(
-                state = searchListState,
-                contentPadding = searchPadding,
-                overscrollEffect = null,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item {
-                    Spacer(Modifier.height(6.dp))
+            LingdongHost(listState = searchListState) {
+                LazyColumn(
+                    state = searchListState,
+                    contentPadding = searchPadding,
+                    overscrollEffect = null,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    sulogEntriesSection(
+                        entries = state.visibleEntries,
+                        errorMessage = state.errorMessage,
+                        onEntryClick = { selectedEntry = it },
+                    )
                 }
-                sulogEntriesSection(
-                    entries = state.visibleEntries,
-                    errorMessage = state.errorMessage,
-                    onEntryClick = { selectedEntry = it },
-                )
             }
         }
     }
@@ -277,6 +281,7 @@ private fun SulogBrowseList(
     onEntryClick: (SulogEntry) -> Unit,
 ) {
     val fileSelector = remember(files, selectedFilePath) { buildSulogFileSelector(files, selectedFilePath) }
+    LingdongHost(listState = listState) {
     LazyColumn(
         state = listState,
         modifier = modifier,
@@ -288,22 +293,24 @@ private fun SulogBrowseList(
         }
 
         item {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp),
-            ) {
-                GlassDropdownPreference(
-                    backdrop = LocalPageBackdrop.current,
-                    title = stringResource(R.string.sulog_log_files),
-                    items = fileSelector.items,
-                    enabled = fileSelector.items.isNotEmpty(),
-                    selectedIndex = fileSelector.selectedIndex,
-                    onSelectedIndexChange = { index ->
-                        files.getOrNull(index)?.let { file -> onSelectFile(file.path) }
-                    },
-                )
+            LingdongRow(card = false) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp),
+                ) {
+                    GlassDropdownPreference(
+                        backdrop = LocalPageBackdrop.current,
+                        title = stringResource(R.string.sulog_log_files),
+                        items = fileSelector.items,
+                        enabled = fileSelector.items.isNotEmpty(),
+                        selectedIndex = fileSelector.selectedIndex,
+                        onSelectedIndexChange = { index ->
+                            files.getOrNull(index)?.let { file -> onSelectFile(file.path) }
+                        },
+                    )
+                }
             }
         }
 
@@ -317,6 +324,7 @@ private fun SulogBrowseList(
                 )
             )
         }
+    }
     }
 }
 
@@ -411,6 +419,7 @@ private fun SulogEntryCard(
     entry: SulogEntry,
     onClick: () -> Unit,
 ) {
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -491,6 +500,7 @@ private fun SulogEntryCard(
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )
         }
+    }
     }
 }
 

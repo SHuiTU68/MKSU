@@ -39,7 +39,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.LkmSelection
@@ -89,6 +92,7 @@ internal fun InstallScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val listState = rememberLazyListState()
 
     Scaffold(
         topBar = {
@@ -108,7 +112,9 @@ internal fun InstallScreenMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .focusRestorer()
                     .fillMaxHeight()
@@ -121,15 +127,17 @@ internal fun InstallScreenMiuix(
                 overscrollEffect = null,
             ) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        SelectInstallMethod(
-                            state = uiState,
-                            onSelected = actions.onSelectMethod,
-                            onDownloadFile = actions.onDownloadFile,
-                            onSelectBootImage = actions.onSelectBootImage,
-                        )
+                    LingdongRow(card = false) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            SelectInstallMethod(
+                                state = uiState,
+                                onSelected = actions.onSelectMethod,
+                                onDownloadFile = actions.onDownloadFile,
+                                onSelectBootImage = actions.onSelectBootImage,
+                            )
+                        }
                     }
                     AnimatedVisibility(
                         visible = uiState.canSelectPartition,
@@ -147,30 +155,32 @@ internal fun InstallScreenMiuix(
                         } else {
                             uiState.partitionSelectionIndex
                         }
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                        ) {
-                            GlassDropdownPreference(
-                                backdrop = LocalPageBackdrop.current,
-                                items = partitionItems,
-                                selectedIndex = partitionIndex,
-                                title = if (isDownload) {
-                                    stringResource(R.string.install_select_partition)
-                                } else {
-                                    "${stringResource(R.string.install_select_partition)} (${uiState.slotSuffix})"
-                                },
-                                onSelectedIndexChange = actions.onSelectPartition,
-                                startAction = {
-                                    Icon(
-                                        MiuixIcons.Symbol.ConvertFile.toImageVector(),
-                                        tint = colorScheme.onSurface,
-                                        modifier = Modifier.padding(end = 12.dp),
-                                        contentDescription = null
-                                    )
-                                }
-                            )
+                        LingdongRow(card = false) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                            ) {
+                                GlassDropdownPreference(
+                                    backdrop = LocalPageBackdrop.current,
+                                    items = partitionItems,
+                                    selectedIndex = partitionIndex,
+                                    title = if (isDownload) {
+                                        stringResource(R.string.install_select_partition)
+                                    } else {
+                                        "${stringResource(R.string.install_select_partition)} (${uiState.slotSuffix})"
+                                    },
+                                    onSelectedIndexChange = actions.onSelectPartition,
+                                    startAction = {
+                                        Icon(
+                                            MiuixIcons.Symbol.ConvertFile.toImageVector(),
+                                            tint = colorScheme.onSurface,
+                                            modifier = Modifier.padding(end = 12.dp),
+                                            contentDescription = null
+                                        )
+                                    }
+                                )
+                            }
                         }
                     }
                     AnimatedVisibility(
@@ -178,100 +188,106 @@ internal fun InstallScreenMiuix(
                         enter = expandVertically(),
                         exit = shrinkVertically()
                     ) {
+                        LingdongRow(card = false) {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp),
+                            ) {
+                                CheckboxPreference(
+                                    title = stringResource(id = R.string.install_force_backup),
+                                    checked = uiState.forceBackup,
+                                    summary = stringResource(id = R.string.install_force_backup_summary),
+                                    onCheckedChange = actions.onSelectForceBackup
+                                )
+                            }
+                        }
+                    }
+                    LingdongRow(card = false) {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 12.dp),
                         ) {
-                            CheckboxPreference(
-                                title = stringResource(id = R.string.install_force_backup),
-                                checked = uiState.forceBackup,
-                                summary = stringResource(id = R.string.install_force_backup_summary),
-                                onCheckedChange = actions.onSelectForceBackup
+                            BasicComponent(
+                                title = stringResource(id = R.string.install_upload_lkm_file),
+                                summary = (uiState.lkmSelection as? LkmSelection.LkmUri)?.let {
+                                    stringResource(id = R.string.selected_lkm, it.uri.lastPathSegment ?: "(file)")
+                                },
+                                onClick = actions.onUploadLkm,
+                                startAction = {
+                                    Icon(
+                                        MiuixIcons.Symbol.MoveFile.toImageVector(),
+                                        tint = colorScheme.onSurface,
+                                        modifier = Modifier.padding(end = 12.dp),
+                                        contentDescription = null
+                                    )
+                                },
+                                endActions = {
+                                    if (uiState.lkmSelection is LkmSelection.LkmUri) {
+                                        IconButton(onClick = actions.onClearLkm) {
+                                            Icon(
+                                                MiuixIcons.Symbol.Close1.toImageVector(),
+                                                modifier = Modifier.size(16.dp),
+                                                contentDescription = stringResource(android.R.string.cancel),
+                                                tint = colorScheme.onSurfaceVariantActions
+                                            )
+                                        }
+                                    } else {
+                                        val layoutDirection = LocalLayoutDirection.current
+                                        Icon(
+                                            modifier = Modifier
+                                                .size(width = 10.dp, height = 16.dp)
+                                                .graphicsLayer {
+                                                    scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
+                                                }
+                                                .align(Alignment.CenterVertically),
+                                            imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
+                                            contentDescription = null,
+                                            tint = colorScheme.onSurfaceVariantActions,
+                                        )
+                                    }
+                                }
                             )
                         }
                     }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    ) {
-                        BasicComponent(
-                            title = stringResource(id = R.string.install_upload_lkm_file),
-                            summary = (uiState.lkmSelection as? LkmSelection.LkmUri)?.let {
-                                stringResource(id = R.string.selected_lkm, it.uri.lastPathSegment ?: "(file)")
-                            },
-                            onClick = actions.onUploadLkm,
-                            startAction = {
-                                Icon(
-                                    MiuixIcons.Symbol.MoveFile.toImageVector(),
-                                    tint = colorScheme.onSurface,
-                                    modifier = Modifier.padding(end = 12.dp),
-                                    contentDescription = null
-                                )
-                            },
-                            endActions = {
-                                if (uiState.lkmSelection is LkmSelection.LkmUri) {
-                                    IconButton(onClick = actions.onClearLkm) {
-                                        Icon(
-                                            MiuixIcons.Symbol.Close1.toImageVector(),
-                                            modifier = Modifier.size(16.dp),
-                                            contentDescription = stringResource(android.R.string.cancel),
-                                            tint = colorScheme.onSurfaceVariantActions
-                                        )
-                                    }
-                                } else {
-                                    val layoutDirection = LocalLayoutDirection.current
+                    LingdongRow(card = false) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
+                        ) {
+                            BasicComponent(
+                                title = stringResource(id = R.string.advanced_options),
+                                onClick = actions.onAdvancedOptionsClicked,
+                                endActions = {
                                     Icon(
-                                        modifier = Modifier
-                                            .size(width = 10.dp, height = 16.dp)
-                                            .graphicsLayer {
-                                                scaleX = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
-                                            }
-                                            .align(Alignment.CenterVertically),
-                                        imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
-                                        contentDescription = null,
+                                        if (uiState.advancedOptionsShown) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                                        modifier = Modifier.size(16.dp),
                                         tint = colorScheme.onSurfaceVariantActions,
+                                        contentDescription = stringResource(R.string.expand),
                                     )
                                 }
-                            }
-                        )
-                    }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    ) {
-                        BasicComponent(
-                            title = stringResource(id = R.string.advanced_options),
-                            onClick = actions.onAdvancedOptionsClicked,
-                            endActions = {
-                                Icon(
-                                    if (uiState.advancedOptionsShown) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
-                                    modifier = Modifier.size(16.dp),
-                                    tint = colorScheme.onSurfaceVariantActions,
-                                    contentDescription = stringResource(R.string.expand),
-                                )
-                            }
-                        )
-                        AnimatedVisibility(
-                            visible = uiState.advancedOptionsShown,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
-                            Column {
-                                CheckboxPreference(
-                                    title = stringResource(id = R.string.allow_shell),
-                                    checked = uiState.allowShell,
-                                    summary = stringResource(id = R.string.allow_shell_summary),
-                                    onCheckedChange = actions.onSelectAllowShell
-                                )
-                                CheckboxPreference(
-                                    title = stringResource(id = R.string.enable_adb),
-                                    checked = uiState.enableAdb,
-                                    summary = stringResource(id = R.string.enable_adb_summary),
-                                    onCheckedChange = actions.onSelectEnableAdb
-                                )
+                            )
+                            AnimatedVisibility(
+                                visible = uiState.advancedOptionsShown,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                Column {
+                                    CheckboxPreference(
+                                        title = stringResource(id = R.string.allow_shell),
+                                        checked = uiState.allowShell,
+                                        summary = stringResource(id = R.string.allow_shell_summary),
+                                        onCheckedChange = actions.onSelectAllowShell
+                                    )
+                                    CheckboxPreference(
+                                        title = stringResource(id = R.string.enable_adb),
+                                        checked = uiState.enableAdb,
+                                        summary = stringResource(id = R.string.enable_adb_summary),
+                                        onCheckedChange = actions.onSelectEnableAdb
+                                    )
+                                }
                             }
                         }
                     }
@@ -291,6 +307,7 @@ internal fun InstallScreenMiuix(
                         )
                     )
                 }
+            }
             }
         }
     }

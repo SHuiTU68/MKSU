@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.onEach
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.miuix.effect.BgEffectBackground
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
@@ -345,6 +347,7 @@ private fun AboutContent(
         }
 
         // Scrollable content
+        LingdongHost(listState = lazyListState) {
         LazyColumn(
             state = lazyListState,
             modifier = Modifier
@@ -386,19 +389,21 @@ private fun AboutContent(
                         .fillParentMaxHeight()
                         .padding(bottom = innerPadding.calculateBottomPadding() + 12.dp),
                 ) {
-                    GlassCard(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        colors = GlassCardDefaults.colors(
-                            color = if (effectBackground) GlassCardDefaults.color() else colorScheme.surfaceContainer,
-                        ),
-                    ) {
-                        state.links.forEach {
-                            ArrowPreference(
-                                title = it.fullText,
-                                onClick = {
-                                    actions.onOpenLink(it.url)
-                                }
-                            )
+                    LingdongRow(card = false) {
+                        GlassCard(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            colors = GlassCardDefaults.colors(
+                                color = if (effectBackground) GlassCardDefaults.color() else colorScheme.surfaceContainer,
+                            ),
+                        ) {
+                            state.links.forEach {
+                                ArrowPreference(
+                                    title = it.fullText,
+                                    onClick = {
+                                        actions.onOpenLink(it.url)
+                                    }
+                                )
+                            }
                         }
                     }
                     Spacer(
@@ -409,6 +414,7 @@ private fun AboutContent(
                     )
                 }
             }
+        }
         }
     }
 }

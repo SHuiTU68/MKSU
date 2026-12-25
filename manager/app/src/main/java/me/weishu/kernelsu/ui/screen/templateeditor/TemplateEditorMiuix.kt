@@ -27,7 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.rememberLazyListState
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.miuix.EditText
 import me.weishu.kernelsu.ui.component.profile.RootProfileConfig
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
@@ -61,6 +64,7 @@ fun TemplateEditorScreenMiuix(
     actions: TemplateEditorActions,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
+    val listState = rememberLazyListState()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
 
@@ -87,7 +91,9 @@ fun TemplateEditorScreenMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxHeight()
                     .scrollEndHaptic()
@@ -97,44 +103,46 @@ fun TemplateEditorScreenMiuix(
                 overscrollEffect = null
             ) {
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                    ) {
-                        TextEdit(
-                            label = stringResource(id = R.string.app_profile_template_name),
-                            text = state.template.name,
-                            enabled = !state.readOnly,
-                            onValueChange = actions.onNameChange,
-                        )
+                    LingdongRow(card = false) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                        ) {
+                            TextEdit(
+                                label = stringResource(id = R.string.app_profile_template_name),
+                                text = state.template.name,
+                                enabled = !state.readOnly,
+                                onValueChange = actions.onNameChange,
+                            )
 
-                        TextEdit(
-                            label = stringResource(id = R.string.app_profile_template_id),
-                            text = state.template.id,
-                            isError = state.idErrorHint.isNotEmpty(),
-                            enabled = !state.readOnly,
-                            onValueChange = actions.onIdChange,
-                        )
-                        TextEdit(
-                            label = stringResource(R.string.module_author),
-                            text = state.template.author,
-                            enabled = !state.readOnly,
-                            onValueChange = actions.onAuthorChange,
-                        )
+                            TextEdit(
+                                label = stringResource(id = R.string.app_profile_template_id),
+                                text = state.template.id,
+                                isError = state.idErrorHint.isNotEmpty(),
+                                enabled = !state.readOnly,
+                                onValueChange = actions.onIdChange,
+                            )
+                            TextEdit(
+                                label = stringResource(R.string.module_author),
+                                text = state.template.author,
+                                enabled = !state.readOnly,
+                                onValueChange = actions.onAuthorChange,
+                            )
 
-                        TextEdit(
-                            label = stringResource(id = R.string.app_profile_template_description),
-                            text = state.template.description,
-                            enabled = !state.readOnly,
-                            onValueChange = actions.onDescriptionChange,
-                        )
+                            TextEdit(
+                                label = stringResource(id = R.string.app_profile_template_description),
+                                text = state.template.description,
+                                enabled = !state.readOnly,
+                                onValueChange = actions.onDescriptionChange,
+                            )
 
-                        RootProfileConfig(
-                            enabled = !state.readOnly,
-                            profile = toNativeProfile(state.template),
-                            onProfileChange = actions.onProfileChange,
-                        )
+                            RootProfileConfig(
+                                enabled = !state.readOnly,
+                                profile = toNativeProfile(state.template),
+                                onProfileChange = actions.onProfileChange,
+                            )
+                        }
                     }
                     Spacer(
                         Modifier.height(
@@ -143,6 +151,7 @@ fun TemplateEditorScreenMiuix(
                         )
                     )
                 }
+            }
             }
         }
     }

@@ -51,6 +51,9 @@ import me.weishu.kernelsu.ui.component.profile.AppProfileConfig
 import me.weishu.kernelsu.ui.component.profile.RootProfileConfig
 import me.weishu.kernelsu.ui.component.profile.TemplateConfig
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.listAppProfileTemplates
@@ -97,6 +100,7 @@ fun AppProfileScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val listState = rememberLazyListState()
     Scaffold(
         topBar = {
             TopBar(
@@ -115,7 +119,9 @@ fun AppProfileScreenMiuix(
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxHeight()
                     .padding(top = 16.dp)
@@ -162,6 +168,7 @@ fun AppProfileScreenMiuix(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -194,6 +201,7 @@ private fun AppProfileInner(
     Column(
         modifier = modifier
     ) {
+        LingdongRow(card = false) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,8 +309,10 @@ private fun AppProfileInner(
                 }
             }
         }
+        }
 
         if (!isSpecialApp) {
+            LingdongRow(card = false) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -323,7 +333,9 @@ private fun AppProfileInner(
                     onCheckedChange = { onProfileChange(profile.copy(allowSu = it)) },
                 )
             }
+            }
         }
+        LingdongRow(card = false) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -336,6 +348,7 @@ private fun AppProfileInner(
                 checked = isDynamicManager,
                 onCheckedChange = onSetDynamicManager,
             )
+        }
         }
 
         val initialRootMode = if (profile.rootUseDefault) {
@@ -403,6 +416,7 @@ private fun AppProfileInner(
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
+            LingdongRow(card = false) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,12 +447,14 @@ private fun AppProfileInner(
                     )
                 }
             }
+            }
         }
         AnimatedVisibility(
             visible = !isRootGranted,
             enter = fadeIn() + expandVertically(),
             exit = fadeOut() + shrinkVertically()
         ) {
+            LingdongRow(card = false) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -458,6 +474,7 @@ private fun AppProfileInner(
                     )
                 }
             }
+            }
         }
 
         if (isUidGroup) {
@@ -465,6 +482,7 @@ private fun AppProfileInner(
                 text = stringResource(R.string.app_profile_affects_following_apps),
                 modifier = Modifier.padding(top = 4.dp)
             )
+            LingdongRow(card = false) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -489,6 +507,7 @@ private fun AppProfileInner(
                     )
                 }
                 Spacer(Modifier.height(3.dp))
+            }
             }
         }
     }
@@ -581,6 +600,7 @@ private fun ProfileBox(
         }
     }
     val selectedIndex = modesAndTitles.indexOfFirst { it.first == mode }
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -601,5 +621,6 @@ private fun ProfileBox(
             selectedIndex = if (selectedIndex == -1) 0 else selectedIndex,
             onSelectedIndexChange = { onModeChange(modesAndTitles[it].first) },
         )
+    }
     }
 }

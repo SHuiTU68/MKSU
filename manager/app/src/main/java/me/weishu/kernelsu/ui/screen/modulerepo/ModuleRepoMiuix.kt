@@ -80,6 +80,8 @@ import me.weishu.kernelsu.data.model.RepoModule
 import me.weishu.kernelsu.data.model.RepoRelease
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.dialog.ConfirmDialogHandle
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.markdown.LazyDocumentColumn
@@ -289,6 +291,7 @@ fun ModuleRepoScreenMiuix(
                         }
                     }
                 } else {
+                    LingdongHost(listState = lazyListState) {
                     LazyColumn(
                         state = lazyListState,
                         modifier = Modifier
@@ -314,6 +317,7 @@ fun ModuleRepoScreenMiuix(
                         items(items = state.modules, key = { it.moduleId }, contentType = { "module" }) { module ->
                             val moduleAuthor = stringResource(id = R.string.module_author)
 
+                            LingdongRow(card = false) {
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -387,10 +391,12 @@ fun ModuleRepoScreenMiuix(
                                     }
                                 }
                             }
+                            }
                         }
                         item {
                             Spacer(Modifier.height(WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()))
                         }
+                    }
                     }
                 }
             }
@@ -399,73 +405,77 @@ fun ModuleRepoScreenMiuix(
         searchStatus.SearchPager(
             onSearchStatusChange = actions.onSearchStatusChange,
         ) { searchListState, searchPadding ->
-            LazyColumn(
-                state = searchListState,
-                contentPadding = searchPadding,
-                overscrollEffect = null,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item {
-                    Spacer(Modifier.height(6.dp))
-                }
-                items(state.searchResults, key = { it.moduleId }, contentType = { "module" }) { module ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp)
-                            .padding(bottom = 12.dp),
-                        insideMargin = PaddingValues(16.dp),
-                        showIndication = true,
-                        pressFeedbackType = PressFeedbackType.Sink,
-                        onClick = {
-                            actions.onOpenRepoDetail(module)
-                        }
-                    ) {
-                        Column {
-                            if (module.moduleName.isNotEmpty()) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    RepoModuleIcon(iconLoader, module.iconUrl, Modifier.padding(end = 6.dp), size = 20.dp)
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = module.moduleName,
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight(550),
-                                            color = colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        RepoBadgesMiuix(
-                                            metamodule = module.metamodule,
-                                            isScript = module.isScript,
-                                            installState = repoInstallStateOf(module, state.installedVersions),
-                                        )
-                                    }
-                                    RepoStarsMiuix(module.stars, Modifier.padding(start = 8.dp))
-                                }
+            LingdongHost(listState = searchListState) {
+                LazyColumn(
+                    state = searchListState,
+                    contentPadding = searchPadding,
+                    overscrollEffect = null,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    items(state.searchResults, key = { it.moduleId }, contentType = { "module" }) { module ->
+                        LingdongRow(card = false) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp),
+                            insideMargin = PaddingValues(16.dp),
+                            showIndication = true,
+                            pressFeedbackType = PressFeedbackType.Sink,
+                            onClick = {
+                                actions.onOpenRepoDetail(module)
                             }
-                            if (module.moduleId.isNotEmpty()) {
+                        ) {
+                            Column {
+                                if (module.moduleName.isNotEmpty()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RepoModuleIcon(iconLoader, module.iconUrl, Modifier.padding(end = 6.dp), size = 20.dp)
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = module.moduleName,
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight(550),
+                                                color = colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            RepoBadgesMiuix(
+                                                metamodule = module.metamodule,
+                                                isScript = module.isScript,
+                                                installState = repoInstallStateOf(module, state.installedVersions),
+                                            )
+                                        }
+                                        RepoStarsMiuix(module.stars, Modifier.padding(start = 8.dp))
+                                    }
+                                }
+                                if (module.moduleId.isNotEmpty()) {
+                                    Text(
+                                        text = "ID: ${module.moduleId}",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(top = 2.dp),
+                                        fontWeight = FontWeight(550),
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
                                 Text(
-                                    text = "ID: ${module.moduleId}",
+                                    text = "${stringResource(id = R.string.module_author)}: ${module.authors}",
                                     fontSize = 12.sp,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    modifier = Modifier.padding(bottom = 1.dp),
                                     fontWeight = FontWeight(550),
                                     color = colorScheme.onSurfaceVariantSummary,
                                 )
+                                if (module.summary.isNotEmpty()) {
+                                    RepoSummaryText(module) { actions.onOpenRepoDetail(module) }
+                                }
                             }
-                            Text(
-                                text = "${stringResource(id = R.string.module_author)}: ${module.authors}",
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(bottom = 1.dp),
-                                fontWeight = FontWeight(550),
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                            if (module.summary.isNotEmpty()) {
-                                RepoSummaryText(module) { actions.onOpenRepoDetail(module) }
-                            }
+                        }
                         }
                     }
                 }
@@ -695,6 +705,7 @@ private fun ReleasesPage(
     uriHandler: UriHandler,
 ) {
     val detail = state.detail
+    LingdongHost(listState = listState) {
     LazyColumn(
         state = listState,
         modifier = listModifier,
@@ -718,6 +729,7 @@ private fun ReleasesPage(
             }
         }
         items(items = detail.releases, key = { "release_${it.tag}" }, contentType = { "release" }) { rel ->
+            LingdongRow(card = false) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -809,7 +821,9 @@ private fun ReleasesPage(
                     }
                 }
             }
+            }
         }
+    }
     }
 }
 
@@ -969,6 +983,7 @@ private fun InfoRowMiuix(
 private fun InfoCardMiuix(title: String, verticalPadding: Dp = 16.dp, rows: List<@Composable () -> Unit>) {
     if (rows.isEmpty()) return
     SmallTitle(text = title, modifier = Modifier.padding(top = 6.dp))
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -989,6 +1004,7 @@ private fun InfoCardMiuix(title: String, verticalPadding: Dp = 16.dp, rows: List
             }
         }
     }
+    }
 }
 
 @Composable
@@ -1003,6 +1019,7 @@ private fun InfoPage(
 ) {
     val detail = state.detail
     val authors = detail?.module?.authorList?.map { AuthorArg(it.name, it.link) } ?: state.module.authorsList
+    LingdongHost(listState = listState) {
     LazyColumn(
         state = listState,
         modifier = listModifier,
@@ -1136,6 +1153,7 @@ private fun InfoPage(
             }
         }
         item { Spacer(Modifier.height(12.dp)) }
+    }
     }
 }
 

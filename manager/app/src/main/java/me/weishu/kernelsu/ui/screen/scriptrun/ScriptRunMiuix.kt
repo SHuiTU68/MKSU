@@ -57,6 +57,9 @@ import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.script.PreparedScript
 import me.weishu.kernelsu.data.script.ScriptParam
+import androidx.compose.foundation.lazy.rememberLazyListState
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.component.miuix.EditText
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuItem
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuLayer
@@ -105,6 +108,7 @@ internal fun ScriptRunScreenMiuix(
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val listState = rememberLazyListState()
     val pageBackdrop = LocalPageBackdrop.current
     val menu = rememberGlassMenuState()
     val choiceMenu = remember(menu) { ScriptChoiceMenu(menu) }
@@ -134,7 +138,9 @@ internal fun ScriptRunScreenMiuix(
                 }
                 return@Box
             }
+            LingdongHost(listState = listState) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .focusRestorer()
                     .fillMaxHeight()
@@ -149,11 +155,13 @@ internal fun ScriptRunScreenMiuix(
             ) {
                 item {
                     if (prepared == null) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            BasicComponent(
-                                title = stringResource(R.string.script_error_title),
-                                summary = state.error,
-                            )
+                        LingdongRow(card = false) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                BasicComponent(
+                                    title = stringResource(R.string.script_error_title),
+                                    summary = state.error,
+                                )
+                            }
                         }
                         if (state.offerInstall) InstallAnywayCardMiuix(actions)
                     } else {
@@ -178,6 +186,7 @@ internal fun ScriptRunScreenMiuix(
                     )
                 }
             }
+            }
         }
     }
 
@@ -200,6 +209,7 @@ internal fun ScriptRunScreenMiuix(
 private fun ScriptInfoMiuix(state: ScriptRunUiState, prepared: PreparedScript, actions: ScriptRunActions) {
     val context = LocalContext.current
     val manifest = prepared.manifest
+    LingdongRow(card = false) {
     Card(modifier = Modifier.fillMaxWidth()) {
         BasicComponent(
             title = manifest.name,
@@ -216,12 +226,14 @@ private fun ScriptInfoMiuix(state: ScriptRunUiState, prepared: PreparedScript, a
             summary = lastRunText(context, state.lastRun),
         )
     }
+    }
     if (state.offerInstall) InstallAnywayCardMiuix(actions)
 }
 
 /** A local ZIP can still be installed as a module, also when it cannot be run as a script. */
 @Composable
 private fun InstallAnywayCardMiuix(actions: ScriptRunActions) {
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .padding(top = 12.dp)
@@ -236,6 +248,7 @@ private fun InstallAnywayCardMiuix(actions: ScriptRunActions) {
             onClick = actions.onInstallAsModule,
         )
     }
+    }
 }
 
 @Composable
@@ -248,6 +261,7 @@ private fun ParamsFormMiuix(
     val params = prepared.params.params
     if (params.isEmpty()) return
     SmallTitle(text = stringResource(R.string.script_params), modifier = Modifier.padding(top = 6.dp))
+    LingdongRow(card = false) {
     Card(modifier = Modifier.fillMaxWidth()) {
         params.forEach { param ->
             val value = state.values[param.key] ?: param.defaultValue
@@ -280,6 +294,7 @@ private fun ParamsFormMiuix(
                 }
             }
         }
+    }
     }
 }
 
@@ -390,6 +405,7 @@ private fun BoxScope.ScriptChoicePopupMiuix(
 @Composable
 private fun SourceSectionMiuix(prepared: PreparedScript) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    LingdongRow(card = false) {
     Card(
         modifier = Modifier
             .padding(top = 12.dp)
@@ -425,6 +441,7 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
                 )
             }
         }
+    }
     }
 }
 

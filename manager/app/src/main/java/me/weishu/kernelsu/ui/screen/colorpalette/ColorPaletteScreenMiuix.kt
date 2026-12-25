@@ -95,6 +95,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.rememberLazyListState
 import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 
 @Composable
 fun ColorPaletteScreenMiuix(
@@ -151,86 +152,90 @@ fun ColorPaletteScreenMiuix(
                 overscrollEffect = null,
             ) {
                 item(key = "themePreviews") {
-                    ThemeModePreviews(state, wide, actions.onSetThemeMode)
+                    LingdongRow(card = false) {
+                        ThemeModePreviews(state, wide, actions.onSetThemeMode)
+                    }
                 }
                 item(key = "themePreferences") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    ) {
-                        FollowSystemSetting(state.currentColorMode, actions.onSetThemeMode)
-                        SwitchPreference(
-                            title = stringResource(id = R.string.settings_monet),
-                            checked = uiState.miuixMonet,
-                            onCheckedChange = {
-                                actions.onSetMiuixMonet(it)
-                            }
-                        )
-
-                        AnimatedVisibility(
-                            visible = uiState.miuixMonet
+                    LingdongRow(card = false) {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
                         ) {
-                            Column {
-                                val colorItems = listOf(
-                                    stringResource(id = R.string.settings_key_color_default),
-                                    stringResource(id = R.string.color_red),
-                                    stringResource(id = R.string.color_pink),
-                                    stringResource(id = R.string.color_purple),
-                                    stringResource(id = R.string.color_deep_purple),
-                                    stringResource(id = R.string.color_indigo),
-                                    stringResource(id = R.string.color_blue),
-                                    stringResource(id = R.string.color_cyan),
-                                    stringResource(id = R.string.color_teal),
-                                    stringResource(id = R.string.color_green),
-                                    stringResource(id = R.string.color_yellow),
-                                    stringResource(id = R.string.color_amber),
-                                    stringResource(id = R.string.color_orange),
-                                    stringResource(id = R.string.color_brown),
-                                    stringResource(id = R.string.color_blue_grey),
-                                    stringResource(id = R.string.color_sakura),
-                                )
-                                val colorValues = listOf(0) + keyColorOptions
-                                GlassDropdownPreference(
-                                    backdrop = LocalPageBackdrop.current,
-                                    title = stringResource(id = R.string.settings_key_color),
-                                    items = colorItems,
-                                    selectedIndex = colorValues.indexOf(uiState.keyColor).takeIf { it >= 0 } ?: 0,
-                                    onSelectedIndexChange = { index ->
-                                        actions.onSetKeyColor(colorValues[index])
-                                    }
-                                )
+                            FollowSystemSetting(state.currentColorMode, actions.onSetThemeMode)
+                            SwitchPreference(
+                                title = stringResource(id = R.string.settings_monet),
+                                checked = uiState.miuixMonet,
+                                onCheckedChange = {
+                                    actions.onSetMiuixMonet(it)
+                                }
+                            )
 
-                                val styles = PaletteStyle.entries
-                                GlassDropdownPreference(
-                                    backdrop = LocalPageBackdrop.current,
-                                    title = stringResource(R.string.settings_color_style),
-                                    items = styles.map { it.name },
-                                    selectedIndex = state.currentPaletteStyle.ordinal,
-                                    onSelectedIndexChange = { index ->
-                                        actions.onSetColorStyle(styles[index].name)
-                                    },
-                                )
+                            AnimatedVisibility(
+                                visible = uiState.miuixMonet
+                            ) {
+                                Column {
+                                    val colorItems = listOf(
+                                        stringResource(id = R.string.settings_key_color_default),
+                                        stringResource(id = R.string.color_red),
+                                        stringResource(id = R.string.color_pink),
+                                        stringResource(id = R.string.color_purple),
+                                        stringResource(id = R.string.color_deep_purple),
+                                        stringResource(id = R.string.color_indigo),
+                                        stringResource(id = R.string.color_blue),
+                                        stringResource(id = R.string.color_cyan),
+                                        stringResource(id = R.string.color_teal),
+                                        stringResource(id = R.string.color_green),
+                                        stringResource(id = R.string.color_yellow),
+                                        stringResource(id = R.string.color_amber),
+                                        stringResource(id = R.string.color_orange),
+                                        stringResource(id = R.string.color_brown),
+                                        stringResource(id = R.string.color_blue_grey),
+                                        stringResource(id = R.string.color_sakura),
+                                    )
+                                    val colorValues = listOf(0) + keyColorOptions
+                                    GlassDropdownPreference(
+                                        backdrop = LocalPageBackdrop.current,
+                                        title = stringResource(id = R.string.settings_key_color),
+                                        items = colorItems,
+                                        selectedIndex = colorValues.indexOf(uiState.keyColor).takeIf { it >= 0 } ?: 0,
+                                        onSelectedIndexChange = { index ->
+                                            actions.onSetKeyColor(colorValues[index])
+                                        }
+                                    )
 
-                                val isCmf = state.currentPaletteStyle == PaletteStyle.Cmf
-                                val specs = if (isCmf) listOf(ColorSpec.SpecVersion.SPEC_2026)
-                                else ColorSpec.SpecVersion.entries.filter { it != ColorSpec.SpecVersion.SPEC_2026 }
-                                GlassDropdownPreference(
-                                    backdrop = LocalPageBackdrop.current,
-                                    title = stringResource(R.string.settings_color_spec),
-                                    items = specs.map { it.name },
-                                    selectedIndex = specs.indexOf(state.currentColorSpec).coerceAtLeast(0),
-                                    enabled = !isCmf,
-                                    onSelectedIndexChange = { index ->
-                                        actions.onSetColorSpec(specs[index].name)
-                                    },
-                                )
-                                SwitchPreference(
-                                    title = stringResource(R.string.settings_theme_pure_black),
-                                    summary = stringResource(R.string.settings_theme_pure_black_summary),
-                                    checked = uiState.miuixPureBlack,
-                                    onCheckedChange = actions.onSetMiuixPureBlack,
-                                )
+                                    val styles = PaletteStyle.entries
+                                    GlassDropdownPreference(
+                                        backdrop = LocalPageBackdrop.current,
+                                        title = stringResource(R.string.settings_color_style),
+                                        items = styles.map { it.name },
+                                        selectedIndex = state.currentPaletteStyle.ordinal,
+                                        onSelectedIndexChange = { index ->
+                                            actions.onSetColorStyle(styles[index].name)
+                                        },
+                                    )
+
+                                    val isCmf = state.currentPaletteStyle == PaletteStyle.Cmf
+                                    val specs = if (isCmf) listOf(ColorSpec.SpecVersion.SPEC_2026)
+                                    else ColorSpec.SpecVersion.entries.filter { it != ColorSpec.SpecVersion.SPEC_2026 }
+                                    GlassDropdownPreference(
+                                        backdrop = LocalPageBackdrop.current,
+                                        title = stringResource(R.string.settings_color_spec),
+                                        items = specs.map { it.name },
+                                        selectedIndex = specs.indexOf(state.currentColorSpec).coerceAtLeast(0),
+                                        enabled = !isCmf,
+                                        onSelectedIndexChange = { index ->
+                                            actions.onSetColorSpec(specs[index].name)
+                                        },
+                                    )
+                                    SwitchPreference(
+                                        title = stringResource(R.string.settings_theme_pure_black),
+                                        summary = stringResource(R.string.settings_theme_pure_black_summary),
+                                        checked = uiState.miuixPureBlack,
+                                        onCheckedChange = actions.onSetMiuixPureBlack,
+                                    )
+                                }
                             }
                         }
                     }
@@ -530,11 +535,13 @@ private fun ThemeModeIllustration(dark: Boolean, wide: Boolean, colors: Colors?,
 private fun ThemeSettingsGroup(@StringRes title: Int, content: @Composable ColumnScope.() -> Unit) {
     Column {
         SmallTitle(text = stringResource(title))
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-            content = content,
-        )
+        LingdongRow(card = false) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                content = content,
+            )
+        }
     }
 }

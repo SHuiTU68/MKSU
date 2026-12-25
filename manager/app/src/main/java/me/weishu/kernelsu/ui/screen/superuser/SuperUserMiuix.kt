@@ -301,40 +301,42 @@ fun SuperUserPagerMiuix(
             onSearchStatusChange = actions.onSearchStatusChange,
             defaultResult = { searchListState, searchPadding ->
                 if (uiState.recentlyInstalledResults.isNotEmpty()) {
-                    LazyColumn(
-                        state = searchListState,
-                        contentPadding = searchPadding,
-                        overscrollEffect = null,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        item {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(R.string.recently_installed),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                            )
-                        }
-                        items(uiState.recentlyInstalledResults, key = { it.uid }, contentType = { "recent-group" }) { group ->
-                            Column {
-                                GroupItem(
-                                    group = group,
-                                    onToggleExpand = {},
-                                ) {
-                                    actions.onOpenProfile(group)
-                                }
-                                AnimatedVisibility(
-                                    visible = group.apps.size > 1,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
-                                ) {
-                                    Column {
-                                        group.apps.forEach { app ->
-                                            SimpleAppItem(app = app)
+                    LingdongHost(listState = searchListState) {
+                        LazyColumn(
+                            state = searchListState,
+                            contentPadding = searchPadding,
+                            overscrollEffect = null,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            item {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.recently_installed),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                                )
+                            }
+                            items(uiState.recentlyInstalledResults, key = { it.uid }, contentType = { "recent-group" }) { group ->
+                                Column {
+                                    GroupItem(
+                                        group = group,
+                                        onToggleExpand = {},
+                                    ) {
+                                        actions.onOpenProfile(group)
+                                    }
+                                    AnimatedVisibility(
+                                        visible = group.apps.size > 1,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
+                                    ) {
+                                        Column {
+                                            group.apps.forEach { app ->
+                                                SimpleAppItem(app = app)
+                                            }
+                                            Spacer(Modifier.height(6.dp))
                                         }
-                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
                             }
@@ -343,47 +345,49 @@ fun SuperUserPagerMiuix(
                 }
             },
         ) { searchListState, searchPadding ->
-            LazyColumn(
-                state = searchListState,
-                contentPadding = searchPadding,
-                overscrollEffect = null,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item {
-                    Spacer(Modifier.height(6.dp))
-                }
-                items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
-                    val expanded = expandedSearchUids.value.contains(group.uid)
-                    AnimatedVisibility(
-                        visible = uiState.searchResults.isNotEmpty(),
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Column {
-                            GroupItem(
-                                group = group,
-                                onToggleExpand = {
-                                    if (group.apps.size > 1) {
-                                        expandedSearchUids.value =
-                                            if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
+            LingdongHost(listState = searchListState) {
+                LazyColumn(
+                    state = searchListState,
+                    contentPadding = searchPadding,
+                    overscrollEffect = null,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
+                        val expanded = expandedSearchUids.value.contains(group.uid)
+                        AnimatedVisibility(
+                            visible = uiState.searchResults.isNotEmpty(),
+                            enter = fadeIn() + expandVertically(),
+                            exit = fadeOut() + shrinkVertically()
+                        ) {
+                            Column {
+                                GroupItem(
+                                    group = group,
+                                    onToggleExpand = {
+                                        if (group.apps.size > 1) {
+                                            expandedSearchUids.value =
+                                                if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
+                                        }
+                                    },
+                                ) {
+                                    actions.onOpenProfile(group)
+                                }
+                                AnimatedVisibility(
+                                    visible = expanded && group.apps.size > 1,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut()
+                                ) {
+                                    Column {
+                                        group.apps.forEach { app ->
+                                            SimpleAppItem(
+                                                app = app,
+                                                matched = group.matchedIdentifiers.contains(app.displayIdentifier),
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
                                     }
-                                },
-                            ) {
-                                actions.onOpenProfile(group)
-                            }
-                            AnimatedVisibility(
-                                visible = expanded && group.apps.size > 1,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut()
-                            ) {
-                                Column {
-                                    group.apps.forEach { app ->
-                                        SimpleAppItem(
-                                            app = app,
-                                            matched = group.matchedIdentifiers.contains(app.displayIdentifier),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
                                 }
                             }
                         }

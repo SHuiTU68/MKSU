@@ -58,6 +58,8 @@ import me.weishu.kernelsu.data.model.TemplateInfo
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
 import me.weishu.kernelsu.ui.component.miuix.GlassMenuItem
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.component.couix.LingdongHost
+import me.weishu.kernelsu.ui.component.couix.LingdongRow
 import me.weishu.kernelsu.ui.util.horizontalOnly
 import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
@@ -196,7 +198,9 @@ fun AppProfileTemplateScreenMiuix(
             contentPadding = verticalPadding.withContentPadding(extraTop = 12.dp),
         ) {
             Box {
+                LingdongHost(listState = listState) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxHeight()
                         .scrollEndHaptic()
@@ -211,10 +215,12 @@ fun AppProfileTemplateScreenMiuix(
                         Spacer(Modifier.height(12.dp))
                     }
                     items(state.templateList, key = { it.id }) { app ->
-                        TemplateItem(
-                            template = app,
-                            onClick = { actions.onOpenTemplate(app) },
-                        )
+                        LingdongRow(card = false) {
+                            TemplateItem(
+                                template = app,
+                                onClick = { actions.onOpenTemplate(app) },
+                            )
+                        }
                     }
                     item {
                         Spacer(
@@ -224,6 +230,7 @@ fun AppProfileTemplateScreenMiuix(
                             )
                         )
                     }
+                }
                 }
                 if (state.templateList.isEmpty() && !state.isRefreshing) {
                     Box(
