@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
+import com.itos.coui.theme.CouiColorScheme
 import com.itos.coui.theme.CouiTheme
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.webui.MonetColorsProvider
@@ -49,10 +50,15 @@ fun MiuixKernelSUTheme(
                 paletteStyle = appSettings.paletteStyle,
                 colorSpec = appSettings.colorSpec,
             )
-            MiuixTheme(colors = if (pureBlack) colors.withPureBlackBackground() else colors) {
-                // COUIX: the Miuix look with FinaSU's COUI component layer on top. The Material
-                // scheme is provided too, because the COUI segmented list reads its colours from it.
-                CouiTheme(darkTheme = darkTheme) {
+            val effectiveColors = if (pureBlack) colors.withPureBlackBackground() else colors
+            MiuixTheme(colors = effectiveColors) {
+                // COUIX: the Miuix look with FinaSU's COUI component layer on top. Feed the
+                // current Miuix palette into COUI so COUIX lists follow the app theme, key
+                // colour and pure-black mode instead of falling back to COUI's fixed presets.
+                CouiTheme(
+                    darkTheme = darkTheme,
+                    colorScheme = effectiveColors.toCouiColorScheme(),
+                ) {
                     androidx.compose.material3.MaterialTheme(colorScheme = materialScheme) {
                         MonetColorsProvider.UpdateCss()
                         content()
@@ -95,3 +101,19 @@ internal fun rememberMiuixThemeController(appSettings: AppSettings, darkTheme: B
 }
 
 internal fun Colors.withPureBlackBackground(): Colors = copy(background = Color.Black, surface = Color.Black)
+
+private fun Colors.toCouiColorScheme(): CouiColorScheme = CouiColorScheme(
+    accent = primary,
+    onAccent = onPrimary,
+    surface = surface,
+    container = surfaceContainerHigh,
+    onSurface = onSurface,
+    onSurfaceVariant = onSurfaceVariantSummary,
+    outlineVariant = dividerLine,
+    accentOnSurface = primary,
+    menuSurface = surfaceContainerHigh,
+    checkboxAccent = primary,
+    menuCheckboxAccent = primary,
+    background = background,
+    card = surfaceContainer,
+)

@@ -18,6 +18,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -68,6 +74,18 @@ private const val FULL_TAPER_SPEED_DP_PER_SECOND = 2600f
  * the energy ramp so a full-width group backdrop never sits behind the shrinking rows.
  */
 internal fun lingdongCardMix(energy: Float): Float = (energy.coerceIn(0f, 1f) / 0.25f).coerceIn(0f, 1f)
+
+/** Horizontal scale of a row at its current viewport position. */
+private fun LingdongState.rowScale(location: LingdongLocation): Float {
+    val energy = energy
+    if (energy <= 0.0001f) return 1f
+    val viewportHeight = (viewportBottom - viewportTop).coerceAtLeast(1f)
+    val progress = ((location.centerY - viewportTop) / viewportHeight).coerceIn(0f, 1f)
+    // 0.5 + direction * (progress - 0.5) interpolates between the two anchors while a
+    // reversal is in flight (direction is smoothed).
+    val taper = (0.5f + direction * (progress - 0.5f)).coerceIn(0f, 1f)
+    return (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
+}
 
 private fun scrollPosition(listState: LazyListState): Float {
     val info = listState.layoutInfo
@@ -161,6 +179,8 @@ fun LingdongRow(
         return
     }
     val location = remember { LingdongLocation() }
+    val cornerRadius = with(LocalDensity.current) { (if (card) 10.dp else 16.dp).toPx() }
+    val clipRegion = remember { Path() }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -168,32 +188,49 @@ fun LingdongRow(
                 location.centerY = coordinates.positionInWindow().y + coordinates.size.height / 2f
             },
     ) {
+        if (card) {
+            // The card backdrop tapers on its own layer so the row content is never squashed
+            // horizontally. Content below only slides and clips against the shrinking card.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = lingdongCardMix(state.energy)
+                        scaleX = state.rowScale(location)
+                    }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    val energy = state.energy
-                    if (energy <= 0.0001f) {
-                        scaleX = 1f
+                .drawWithContent {
+                    val scale = state.rowScale(location)
+                    if (scale >= 0.999f) {
+                        drawContent()
                     } else {
-                        val height = (state.viewportBottom - state.viewportTop).coerceAtLeast(1f)
-                        val progress = ((location.centerY - state.viewportTop) / height).coerceIn(0f, 1f)
-                        // 0.5 + direction * (progress - 0.5) interpolates between the two
-                        // anchors while a reversal is in flight (direction is smoothed).
-                        val taper = (0.5f + state.direction * (progress - 0.5f)).coerceIn(0f, 1f)
-                        scaleX = (1f - energy * MAX_TAPER * taper).coerceAtLeast(MIN_SCALE)
+                        val inset = size.width * (1f - scale) / 2f
+                        val visibleWidth = size.width - inset * 2f
+                        val radius = minOf(cornerRadius, visibleWidth / 2f, size.height / 2f)
+                        clipRegion.reset()
+                        clipRegion.addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = 0f,
+                                right = size.width - inset,
+                                bottom = size.height,
+                                cornerRadius = CornerRadius(radius, radius),
+                            ),
+                        )
+                        clipPath(clipRegion) {
+                            translate(left = inset) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
                     }
                 },
         ) {
-            if (card) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .graphicsLayer { alpha = lingdongCardMix(state.energy) }
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CouiPageDefaults.themeColors(CouiTheme.isDark).card),
-                )
-            }
             content()
         }
     }
