@@ -30,6 +30,7 @@
 #include "feature/adb_root.h"
 #include "feature/avc_spoof.h"
 #include "feature/hide_mounts.h"
+#include "feature/path_hide.h"
 #include "feature/selinux_hide.h"
 #include "feature/module_blacklist.h"
 #include "feature/shell_su_adb_only.h"
@@ -170,6 +171,7 @@ int __init kernelsu_init(void)
     ksu_sulog_init();
     ksu_adb_root_init();
     ksu_lsm_hook_init();
+    ksu_path_hide_init();
     ksu_selinux_hide_init();
     ksu_shell_su_adb_only_init();
     ksu_avc_spoof_init();
@@ -240,6 +242,8 @@ int __init kernelsu_init(void)
 
 void __exit kernelsu_exit(void)
 {
+    ksu_path_hide_exit();
+
     // Phase 1: Stop all hooks first to prevent new callbacks
 #ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
     ksu_syscall_hook_manager_exit();

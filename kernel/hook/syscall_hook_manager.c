@@ -1,4 +1,5 @@
 #include "linux/printk.h"
+#include <linux/module.h>
 #include <linux/kprobes.h>
 #include <linux/tracepoint.h>
 #include <asm/syscall.h>
@@ -23,6 +24,23 @@
 #include "hook/riscv64/syscall_regs.h"
 #endif
 
+#ifdef MODULE
+static bool syscall_redirects_pinned_module;
+#endif
+
+bool ksu_syscall_redirect_pin_module(void)
+{
+#ifdef MODULE
+    if (READ_ONCE(syscall_redirects_pinned_module))
+        return true;
+    if (!try_module_get(THIS_MODULE))
+        return false;
+    WRITE_ONCE(syscall_redirects_pinned_module, true);
+    pr_info("hook_manager: hot unload disabled after first syscall redirect\n");
+#endif
+    return true;
+}
+
 #if defined(CONFIG_HAVE_SYSCALL_TRACEPOINTS) && defined(CONFIG_TRACEPOINTS)
 // sys_enter handler: redirect hooked syscalls to the dispatcher
 static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
@@ -43,6 +61,8 @@ static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
     if (ksu_has_syscall_hook(id)) {
         struct pt_regs *current_regs = task_pt_regs(current);
 
+        if (!ksu_syscall_redirect_pin_module())
+            return;
 #if defined(__x86_64__)
         // Stash the original syscall number in ax.
         // We use ax because it currently just holds -ENOSYS and is safe to overwrite.

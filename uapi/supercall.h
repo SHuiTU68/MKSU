@@ -6,6 +6,7 @@
 #include <linux/types.h>
 
 #include "uapi/app_profile.h"
+#include "uapi/path_hide.h"
 
 // 2: allowlist v4 root profile flags
 // 3: scoped su-session driver fd
@@ -270,5 +271,6 @@ static const __u32 KSU_IOCTL_CHECK_FASTBOOTD = _IOC(_IOC_READ, 'K', 23, 0);
 static const __u32 KSU_IOCTL_GET_UID_POLICY_SNAPSHOT = _IOWR('K', 24, struct ksu_get_uid_policy_snapshot_cmd);
 static const __u32 KSU_IOCTL_GET_UID_POLICY_EVENT_FD = _IOW('K', 25, struct ksu_get_uid_policy_event_fd_cmd);
 static const __u32 KSU_IOCTL_DYNAMIC_MANAGER = _IOWR('K', 26, struct ksu_dynamic_manager_cmd);
+static const __u32 KSU_IOCTL_PATH_HIDE = _IOWR('K', 27, struct ksu_path_hide_cmd);
 
 #endif
