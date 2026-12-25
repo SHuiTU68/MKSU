@@ -948,9 +948,12 @@ struct qi_policy_load_memory {
     void *data;
 };
 
-static int (*g_orig_open_policy)(struct inode *, struct file *);
-static int (*g_orig_release_policy)(struct inode *, struct file *);
-static ssize_t (*g_orig_write_load)(struct file *, const char __user *, size_t, loff_t *);
+typedef int (*qi_open_policy_fn)(struct inode *, struct file *);
+typedef int (*qi_release_policy_fn)(struct inode *, struct file *);
+typedef ssize_t (*qi_write_load_fn)(struct file *, const char __user *, size_t, loff_t *);
+static qi_open_policy_fn g_orig_open_policy;
+static qi_release_policy_fn g_orig_release_policy;
+static qi_write_load_fn g_orig_write_load;
 static bool g_fops_policy_open_patched;
 static bool g_fops_policy_release_patched;
 static bool g_fops_load_patched;
@@ -1082,21 +1085,21 @@ int qi_decision_install_runtime(void)
         return rc;
 
     if (g_qi_syms.sel_policy_ops && g_qi_syms.sel_open_policy && !g_fops_policy_open_patched) {
-        g_orig_open_policy = (int (*)(struct inode *, struct file *))g_qi_syms.sel_open_policy;
+        g_orig_open_policy = (qi_open_policy_fn)g_qi_syms.sel_open_policy;
         if (qi_patch_ptr_slot((void *)&g_qi_syms.sel_policy_ops->open, (void *)g_qi_syms.sel_open_policy,
                               (void *)qi_open_policy, "sel_policy_ops.open") == 0)
             g_fops_policy_open_patched = true;
     }
 
     if (g_qi_syms.sel_policy_ops && g_qi_syms.sel_release_policy && !g_fops_policy_release_patched) {
-        g_orig_release_policy = (int (*)(struct inode *, struct file *))g_qi_syms.sel_release_policy;
+        g_orig_release_policy = (qi_release_policy_fn)g_qi_syms.sel_release_policy;
         if (qi_patch_ptr_slot((void *)&g_qi_syms.sel_policy_ops->release, (void *)g_qi_syms.sel_release_policy,
                               (void *)qi_release_policy, "sel_policy_ops.release") == 0)
             g_fops_policy_release_patched = true;
     }
 
     if (g_qi_syms.sel_load_ops && g_qi_syms.sel_write_load && !g_fops_load_patched) {
-        g_orig_write_load = (ssize_t(*)(struct file *, const char __user *, size_t, loff_t *))g_qi_syms.sel_write_load;
+        g_orig_write_load = (qi_write_load_fn)g_qi_syms.sel_write_load;
         if (qi_patch_ptr_slot((void *)&g_qi_syms.sel_load_ops->write, (void *)g_qi_syms.sel_write_load,
                               (void *)qi_write_load, "sel_load_ops.write") == 0)
             g_fops_load_patched = true;
