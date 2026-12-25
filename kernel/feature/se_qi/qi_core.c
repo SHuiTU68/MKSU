@@ -465,7 +465,7 @@ static int qi_feature_get(u64 *value)
 
 static int qi_feature_set(u64 value)
 {
-    if (!value)
+    if (!value || !ksu_qi_active())
         return -EOPNOTSUPP;
     pr_debug("se_qi: feature selinux_hide set(%llu) (armed=%d)\n", value, ksu_qi_active());
     return 0;
