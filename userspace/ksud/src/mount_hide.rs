@@ -1,4 +1,4 @@
-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+#![allow(dead_code, clippy::all, clippy::pedantic, clippy::nursery)]
 
 //! Userspace half of the `magic_hide.ko` control channel.
 //!

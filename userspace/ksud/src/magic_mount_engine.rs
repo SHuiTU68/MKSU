@@ -1,4 +1,4 @@
-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+#![allow(dead_code, clippy::all, clippy::pedantic, clippy::nursery)]
 
 use crate::defs::{
     DISABLE_FILE_NAME, MAGIC_MOUNT_TEMP, MAGIC_MOUNT_TEMP_LEGACY, MAGIC_MOUNT_WORK_FALLBACK,
@@ -586,13 +586,11 @@ fn do_magic_mount(
                     bail!("cannot mount root dir {}!", path.display());
                 };
                 chmod(&work_dir_path, Mode::from_raw_mode(metadata.mode()))?;
-                unsafe {
-                    chown(
-                        &work_dir_path,
-                        Some(Uid::from_raw(metadata.uid())),
-                        Some(Gid::from_raw(metadata.gid())),
-                    )?;
-                }
+                chown(
+                    &work_dir_path,
+                    Some(Uid::from_raw(metadata.uid())),
+                    Some(Gid::from_raw(metadata.gid())),
+                )?;
                 lsetfilecon(&work_dir_path, lgetfilecon(src)?.as_str())?;
             }
 

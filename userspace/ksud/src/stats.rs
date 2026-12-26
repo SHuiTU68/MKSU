@@ -1,4 +1,4 @@
-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+#![allow(dead_code, clippy::all, clippy::pedantic, clippy::nursery)]
 
 //! Low-overhead stage timing for the mount run.
 //!
