@@ -89,14 +89,17 @@ struct qi_syms {
     void (*cond_compute_xperms)(struct avtab *ctab, struct avtab_key *key, struct extended_perms_decision *xpermd);
     void (*services_compute_xperms_decision)(struct extended_perms_decision *xpermd, struct avtab_node *node);
     void (*ebitmap_destroy)(struct ebitmap *e);
+    void (*evaluate_cond_nodes)(struct policydb *p);
 #ifdef CONFIG_KSU_SE_QI_INLINE
     int (*aarch64_insn_patch_text)(void *addrs[], u32 insns[], int cnt);
 #endif
     const struct file_operations *sel_load_ops;
     const struct file_operations *sel_policy_ops;
+    const struct file_operations *sel_commit_bools_ops;
     unsigned long sel_write_load;
     unsigned long sel_open_policy;
     unsigned long sel_release_policy;
+    unsigned long sel_commit_bools_write;
     bool resolved;
 };
 
@@ -107,6 +110,17 @@ extern u32 g_qi_su_type;
 extern u32 g_qi_su_sid;
 extern u32 g_qi_base_types_nprim;
 extern bool g_qi_armed;
+extern size_t g_qi_policy_base_len;
+
+static inline size_t qi_shadow_policy_bound(struct policydb *db)
+{
+    size_t base = READ_ONCE(g_qi_policy_base_len);
+    size_t bound = base + (size_t)db->p_types.nprim * (sizeof(u32) + sizeof(u64)) + (2u << 20);
+
+    if (bound < (size_t)db->len)
+        bound = (size_t)db->len;
+    return bound;
+}
 
 /* qi_patch.c */
 #ifdef CONFIG_KSU_SE_QI_INLINE
@@ -125,5 +139,7 @@ void qi_decision_remove_runtime(void);
 /* qi_core.c */
 int qi_absorb_load_blob(const void *data, size_t len);
 int qi_serialize_shadow_policy(void **out_buf, size_t *out_len);
+int qi_bool_commit_lock(struct selinux_policy **old_live, struct selinux_policy **old_shadow);
+void qi_bool_commit_unlock(bool success, struct selinux_policy *old_live, struct selinux_policy *old_shadow);
 
 #endif /* __KSU_QI_INTERNAL_H */

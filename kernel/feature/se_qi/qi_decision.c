@@ -71,6 +71,13 @@ static inline struct sidtab_entry *__nocfi qi_call_sidtab_force(struct sidtab *s
     return g_qi_syms.sidtab_search_entry_force(s, sid);
 }
 
+static bool qi_sid_is_raw(struct sidtab *sidtab, u32 sid)
+{
+    struct sidtab_entry *entry = qi_call_sidtab_force(sidtab, sid);
+
+    return entry && entry->context.len != 0;
+}
+
 static inline void __nocfi qi_call_context_compute_av(struct policydb *pdb, struct context *sctx, struct context *tctx,
                                                       u16 tclass, struct av_decision *avd,
                                                       struct extended_perms *xperms)
@@ -332,13 +339,25 @@ static bool qi_compute_av_shadow(u32 ssid, u32 tsid, u16 orig_tclass, struct av_
     struct policydb *spdb;
     struct context sscratch, tscratch;
     struct context *sctx = NULL, *tctx = NULL;
-    bool s_dyn = false, t_dyn = false, hidden = false;
+    bool s_dyn = false, t_dyn = false, hidden = false, hidden_core;
     u16 tclass;
 
     rcu_read_lock();
     shadow_pol = rcu_dereference(g_qi_shadow_pol);
     live_pol = rcu_dereference(selinux_state.policy);
-    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized() || live_pol != READ_ONCE(g_qi_live_base))) {
+    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized())) {
+        rcu_read_unlock();
+        return false;
+    }
+    if (ksu_qi_active()) {
+        hidden_core = true;
+    } else if (live_pol == shadow_pol) {
+        hidden_core = false;
+        if (!qi_sid_is_raw(live_pol->sidtab, ssid) && !qi_sid_is_raw(live_pol->sidtab, tsid)) {
+            rcu_read_unlock();
+            return false;
+        }
+    } else {
         rcu_read_unlock();
         return false;
     }
@@ -346,7 +365,7 @@ static bool qi_compute_av_shadow(u32 ssid, u32 tsid, u16 orig_tclass, struct av_
     avd->allowed = 0;
     avd->auditallow = 0;
     avd->auditdeny = 0xffffffffu;
-    avd->seqno = live_pol->latest_granting;
+    avd->seqno = READ_ONCE(shadow_pol->latest_granting);
     avd->flags = 0;
     xperms->len = 0;
 
@@ -391,7 +410,7 @@ out:
         avd->auditdeny = 0;
     }
 #endif
-    if (unlikely(hidden)) {
+    if (unlikely(hidden) && hidden_core) {
         avd->auditallow = 0;
         avd->auditdeny = 0;
     }
@@ -404,15 +423,28 @@ static bool qi_compute_av_user_shadow(u32 ssid, u32 tsid, u16 tclass, struct av_
     struct policydb *spdb;
     struct context sscratch, tscratch;
     struct context *sctx = NULL, *tctx = NULL;
-    bool s_dyn = false, t_dyn = false, hidden = false;
-
-    if (likely(current_uid().val >= 10000))
-        return false;
+    bool s_dyn = false, t_dyn = false, hidden = false, hidden_core;
 
     rcu_read_lock();
     shadow_pol = rcu_dereference(g_qi_shadow_pol);
     live_pol = rcu_dereference(selinux_state.policy);
-    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized() || live_pol != READ_ONCE(g_qi_live_base))) {
+    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized())) {
+        rcu_read_unlock();
+        return false;
+    }
+    if (ksu_qi_active()) {
+        hidden_core = true;
+        if (likely(current_uid().val >= 10000)) {
+            rcu_read_unlock();
+            return false;
+        }
+    } else if (live_pol == shadow_pol) {
+        hidden_core = false;
+        if (!qi_sid_is_raw(live_pol->sidtab, ssid) && !qi_sid_is_raw(live_pol->sidtab, tsid)) {
+            rcu_read_unlock();
+            return false;
+        }
+    } else {
         rcu_read_unlock();
         return false;
     }
@@ -420,7 +452,7 @@ static bool qi_compute_av_user_shadow(u32 ssid, u32 tsid, u16 tclass, struct av_
     avd->allowed = 0;
     avd->auditallow = 0;
     avd->auditdeny = 0xffffffffu;
-    avd->seqno = live_pol->latest_granting;
+    avd->seqno = READ_ONCE(shadow_pol->latest_granting);
     avd->flags = 0;
 
     spdb = &shadow_pol->policydb;
@@ -462,7 +494,7 @@ out:
         avd->auditdeny = 0;
     }
 #endif
-    if (unlikely(hidden)) {
+    if (unlikely(hidden) && hidden_core) {
         avd->auditallow = 0;
         avd->auditdeny = 0;
     }
@@ -485,14 +517,26 @@ static bool qi_compute_xperms_shadow(u32 ssid, u32 tsid, u16 orig_tclass, u8 dri
     struct avtab_node *node;
     struct ebitmap *sattr, *tattr;
     struct ebitmap_node *snode, *tnode;
-    bool s_dyn = false, t_dyn = false, hidden = false;
+    bool s_dyn = false, t_dyn = false, hidden = false, hidden_core;
     unsigned int i, j;
     u16 tclass;
 
     rcu_read_lock();
     shadow_pol = rcu_dereference(g_qi_shadow_pol);
     live_pol = rcu_dereference(selinux_state.policy);
-    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized() || live_pol != READ_ONCE(g_qi_live_base))) {
+    if (unlikely(!shadow_pol || !live_pol || !qi_selinux_initialized())) {
+        rcu_read_unlock();
+        return false;
+    }
+    if (ksu_qi_active()) {
+        hidden_core = true;
+    } else if (live_pol == shadow_pol) {
+        hidden_core = false;
+        if (!qi_sid_is_raw(live_pol->sidtab, ssid) && !qi_sid_is_raw(live_pol->sidtab, tsid)) {
+            rcu_read_unlock();
+            return false;
+        }
+    } else {
         rcu_read_unlock();
         return false;
     }
@@ -545,7 +589,7 @@ out:
     if (unlikely(t_dyn))
         qi_context_destroy(&tscratch);
     rcu_read_unlock();
-    if (unlikely(hidden)) {
+    if (unlikely(hidden) && hidden_core) {
         memset(xpermd->auditallow->p, 0, sizeof(xpermd->auditallow->p));
         memset(xpermd->dontaudit->p, 0xff, sizeof(xpermd->dontaudit->p));
     }
@@ -957,6 +1001,8 @@ static qi_write_load_fn g_orig_write_load;
 static bool g_fops_policy_open_patched;
 static bool g_fops_policy_release_patched;
 static bool g_fops_load_patched;
+static DEFINE_MUTEX(g_qi_policy_isize_lock);
+static struct file *g_qi_policy_isize_file;
 static loff_t g_qi_policy_live_isize;
 static bool g_qi_policy_isize_active;
 
@@ -978,13 +1024,19 @@ static int __nocfi qi_open_policy(struct inode *inode, struct file *filp)
             vfree(plm->data);
             plm->data = sbuf;
             plm->len = slen;
-            WRITE_ONCE(g_qi_policy_live_isize, live_sz);
-            WRITE_ONCE(g_qi_policy_isize_active, true);
-            if (i_size_read(inode) != (loff_t)slen) {
+
+            mutex_lock(&g_qi_policy_isize_lock);
+            if (!g_qi_policy_isize_active) {
+                g_qi_policy_live_isize = live_sz;
+                g_qi_policy_isize_file = filp;
+                g_qi_policy_isize_active = true;
+            }
+            if (inode && i_size_read(inode) != (loff_t)slen) {
                 inode_lock(inode);
                 i_size_write(inode, (loff_t)slen);
                 inode_unlock(inode);
             }
+            mutex_unlock(&g_qi_policy_isize_lock);
         }
     }
     return 0;
@@ -992,16 +1044,19 @@ static int __nocfi qi_open_policy(struct inode *inode, struct file *filp)
 
 static int __nocfi qi_release_policy(struct inode *inode, struct file *filp)
 {
-    if (READ_ONCE(g_qi_policy_isize_active)) {
-        loff_t live_sz = READ_ONCE(g_qi_policy_live_isize);
+    mutex_lock(&g_qi_policy_isize_lock);
+    if (g_qi_policy_isize_active && g_qi_policy_isize_file == filp) {
+        loff_t live_sz = g_qi_policy_live_isize;
 
-        WRITE_ONCE(g_qi_policy_isize_active, false);
+        g_qi_policy_isize_active = false;
+        g_qi_policy_isize_file = NULL;
         if (inode && i_size_read(inode) != live_sz) {
             inode_lock(inode);
             i_size_write(inode, live_sz);
             inode_unlock(inode);
         }
     }
+    mutex_unlock(&g_qi_policy_isize_lock);
     return g_orig_release_policy(inode, filp);
 }
 
@@ -1010,7 +1065,7 @@ static ssize_t __nocfi qi_write_load(struct file *file, const char __user *buf, 
     void *data;
     int rc;
 
-    if (likely(current_uid().val >= 10000 || !ksu_qi_active()))
+    if (likely(!ksu_qi_engine_active()))
         return g_orig_write_load(file, buf, count, ppos);
 
     if (g_qi_syms.avc_has_perm) {
@@ -1039,6 +1094,24 @@ static ssize_t __nocfi qi_write_load(struct file *file, const char __user *buf, 
     if (rc)
         return rc;
     return (ssize_t)count;
+}
+
+typedef ssize_t (*qi_commit_bools_fn)(struct file *, const char __user *, size_t, loff_t *);
+static qi_commit_bools_fn g_orig_commit_bools;
+static bool g_fops_commit_bools_patched;
+
+static ssize_t __nocfi qi_write_commit_bools(struct file *file, const char __user *buf, size_t count, loff_t *ppos)
+{
+    struct selinux_policy *old_live = NULL, *old_shadow = NULL;
+    ssize_t rc;
+
+    if (likely(!ksu_qi_engine_active()))
+        return g_orig_commit_bools(file, buf, count, ppos);
+    if (qi_bool_commit_lock(&old_live, &old_shadow))
+        return g_orig_commit_bools(file, buf, count, ppos);
+    rc = g_orig_commit_bools(file, buf, count, ppos);
+    qi_bool_commit_unlock(rc > 0, old_live, old_shadow);
+    return rc;
 }
 
 /* ---------- Install / Remove lifecycle ---------- */
@@ -1080,6 +1153,15 @@ int qi_decision_install_runtime(void)
 {
     int rc;
 
+    if (!g_qi_syms.sel_load_ops || !g_qi_syms.sel_write_load) {
+        pr_err("se_qi: /load shield symbols missing, refusing to arm\n");
+        return -ENOENT;
+    }
+    if (!g_qi_syms.sel_commit_bools_ops || !g_qi_syms.sel_commit_bools_write || !g_qi_syms.evaluate_cond_nodes) {
+        pr_err("se_qi: boolean sync symbols missing, refusing to arm\n");
+        return -ENOENT;
+    }
+
     rc = qi_install_decision_hooks();
     if (rc)
         return rc;
@@ -1098,11 +1180,28 @@ int qi_decision_install_runtime(void)
             g_fops_policy_release_patched = true;
     }
 
-    if (g_qi_syms.sel_load_ops && g_qi_syms.sel_write_load && !g_fops_load_patched) {
+    if (!g_fops_load_patched) {
         g_orig_write_load = (qi_write_load_fn)g_qi_syms.sel_write_load;
-        if (qi_patch_ptr_slot((void *)&g_qi_syms.sel_load_ops->write, (void *)g_qi_syms.sel_write_load,
-                              (void *)qi_write_load, "sel_load_ops.write") == 0)
-            g_fops_load_patched = true;
+        rc = qi_patch_ptr_slot((void *)&g_qi_syms.sel_load_ops->write, (void *)g_qi_syms.sel_write_load,
+                               (void *)qi_write_load, "sel_load_ops.write");
+        if (rc) {
+            pr_err("se_qi: failed to shield /load write rc=%d, refusing to arm\n", rc);
+            qi_decision_remove_runtime();
+            return rc;
+        }
+        g_fops_load_patched = true;
+    }
+
+    if (!g_fops_commit_bools_patched) {
+        g_orig_commit_bools = (qi_commit_bools_fn)g_qi_syms.sel_commit_bools_write;
+        rc = qi_patch_ptr_slot((void *)&g_qi_syms.sel_commit_bools_ops->write, (void *)g_qi_syms.sel_commit_bools_write,
+                               (void *)qi_write_commit_bools, "sel_commit_bools_ops.write");
+        if (rc) {
+            pr_err("se_qi: failed to shield boolean commit rc=%d, refusing to arm\n", rc);
+            qi_decision_remove_runtime();
+            return rc;
+        }
+        g_fops_commit_bools_patched = true;
     }
 
     return 0;
@@ -1110,6 +1209,11 @@ int qi_decision_install_runtime(void)
 
 void qi_decision_remove_runtime(void)
 {
+    if (g_fops_commit_bools_patched && g_qi_syms.sel_commit_bools_ops && g_orig_commit_bools) {
+        (void)qi_patch_ptr_slot((void *)&g_qi_syms.sel_commit_bools_ops->write, (void *)qi_write_commit_bools,
+                                (void *)g_orig_commit_bools, "sel_commit_bools_ops.write restore");
+        g_fops_commit_bools_patched = false;
+    }
     if (g_fops_load_patched && g_qi_syms.sel_load_ops && g_orig_write_load) {
         (void)qi_patch_ptr_slot((void *)&g_qi_syms.sel_load_ops->write, (void *)qi_write_load,
                                 (void *)g_orig_write_load, "sel_load_ops.write restore");

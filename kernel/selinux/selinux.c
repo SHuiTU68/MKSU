@@ -20,6 +20,7 @@
  * does not cause a functional failure.
  */
 static u32 cached_su_sid __read_mostly = 0;
+static u32 cached_ksu_sid __read_mostly = 0;
 static u32 cached_zygote_sid __read_mostly = 0;
 static u32 cached_init_sid __read_mostly = 0;
 static u32 cached_adbd_sid __read_mostly = 0;
@@ -122,7 +123,7 @@ void cache_sid(void)
     int err;
 
     {
-        const char *su_ctx = ksu_qi_map_domain(KERNEL_SU_CONTEXT);
+        const char *su_ctx = ksu_qi_engine_active() ? KSU_QI_SU_CONTEXT : KERNEL_SU_CONTEXT;
         err = security_secctx_to_secid(su_ctx, strlen(su_ctx), &cached_su_sid);
     }
     if (err) {
@@ -130,6 +131,17 @@ void cache_sid(void)
         cached_su_sid = 0;
     } else {
         pr_info("Cached su SID: %u\n", cached_su_sid);
+    }
+
+    /* Unhidden se_qi mode runs new root tasks as ksu; keep both SIDs matching. */
+    if (ksu_qi_engine_active() && !ksu_qi_active()) {
+        err = security_secctx_to_secid(KERNEL_SU_CONTEXT, strlen(KERNEL_SU_CONTEXT), &cached_ksu_sid);
+        if (err) {
+            pr_warn("Failed to cache ksu domain SID: %d\n", err);
+            cached_ksu_sid = 0;
+        } else {
+            pr_info("Cached ksu SID: %u\n", cached_ksu_sid);
+        }
     }
 
     err = security_secctx_to_secid(ZYGOTE_CONTEXT, strlen(ZYGOTE_CONTEXT), &cached_zygote_sid);
@@ -205,7 +217,14 @@ static bool is_sid_match(const struct cred *cred, u32 cached_sid, const char *fa
 
 bool is_task_ksu_domain(const struct cred *cred)
 {
-    return is_sid_match(cred, cached_su_sid, ksu_qi_map_domain(KERNEL_SU_CONTEXT));
+    const char *base_ctx = ksu_qi_engine_active() ? KSU_QI_SU_CONTEXT : KERNEL_SU_CONTEXT;
+
+    if (cached_su_sid || cached_ksu_sid) {
+        if (is_sid_match(cred, cached_su_sid, base_ctx))
+            return true;
+        return cached_ksu_sid && is_sid_match(cred, cached_ksu_sid, KERNEL_SU_CONTEXT);
+    }
+    return is_sid_match(cred, 0, ksu_qi_map_domain(KERNEL_SU_CONTEXT));
 }
 
 bool is_ksu_domain(void)

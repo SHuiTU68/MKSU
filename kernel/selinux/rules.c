@@ -474,7 +474,7 @@ int handle_sepolicy(void __user *user_data, u64 data_len)
         pr_info("SELinux permissive or disabled when handle policy!\n");
     }
 
-    bool qi_mode = ksu_qi_active();
+    bool qi_mode = ksu_qi_engine_active();
     if (qi_mode) {
         ret = ksu_qi_handle_sepolicy_begin(&pol, &old_pol);
         if (ret) {

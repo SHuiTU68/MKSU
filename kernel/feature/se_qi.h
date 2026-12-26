@@ -13,6 +13,7 @@ struct selinux_policy;
 #ifdef CONFIG_KSU_SE_QI
 
 bool ksu_qi_active(void);
+bool ksu_qi_engine_active(void);
 
 int ksu_qi_apply_kernelsu_rules(void);
 
@@ -26,6 +27,11 @@ int ksu_qi_ctx_to_sid_force(const char *ctx, u32 len, u32 *sid);
 #else /* !CONFIG_KSU_SE_QI */
 
 static inline bool ksu_qi_active(void)
+{
+    return false;
+}
+
+static inline bool ksu_qi_engine_active(void)
 {
     return false;
 }
