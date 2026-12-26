@@ -18,7 +18,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -164,8 +169,9 @@ fun LingdongHost(
  * rises, while the group container fades out (see CouiListGroup). At rest the original grouped
  * card is untouched, so turning the effect on does not change the idle appearance.
  *
- * Row content (including text and controls) scales horizontally together with the card so the
- * whole component tapers as one piece.
+ * Row content slides along the shrinking left edge and is progressively clipped from the right
+ * instead of being squashed horizontally, so text and controls stay crisp while still moving
+ * together with the card.
  */
 @Composable
 fun LingdongRow(
@@ -175,6 +181,8 @@ fun LingdongRow(
 ) {
     val state = LocalLingdongState.current
     val location = remember { LingdongLocation() }
+    val cornerRadius = with(LocalDensity.current) { (if (card) 10.dp else 16.dp).toPx() }
+    val clipRegion = remember { Path() }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -197,11 +205,31 @@ fun LingdongRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = state?.rowScale(location) ?: 1f
-                    transformOrigin = TransformOrigin(0.5f, 0.5f)
-                }
-                .then(if (card) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier),
+                .drawWithContent {
+                    val scale = state?.rowScale(location) ?: 1f
+                    if (scale >= 0.999f) {
+                        drawContent()
+                    } else {
+                        val inset = size.width * (1f - scale) / 2f
+                        val visibleWidth = size.width - inset * 2f
+                        val radius = minOf(cornerRadius, visibleWidth / 2f, size.height / 2f)
+                        clipRegion.reset()
+                        clipRegion.addRoundRect(
+                            RoundRect(
+                                left = inset,
+                                top = 0f,
+                                right = size.width - inset,
+                                bottom = size.height,
+                                cornerRadius = CornerRadius(radius, radius),
+                            ),
+                        )
+                        clipPath(clipRegion) {
+                            translate(left = inset) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                    }
+                },
         ) {
             content()
         }
