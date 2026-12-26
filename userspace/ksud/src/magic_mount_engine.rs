@@ -222,10 +222,37 @@ fn collect_module_files() -> Result<Option<Node>> {
         ] {
             let path_of_root = Path::new("/").join(partition);
             let path_of_system = Path::new("/system").join(partition);
-            if path_of_root.is_dir() && (!require_symlink || path_of_system.is_symlink()) {
-                let name = partition.to_string();
-                if let Some(node) = system.children.remove(&name) {
-                    root.children.insert(name, node);
+            let system_symlink = path_of_system.is_symlink();
+            let system_present = path_of_system.symlink_metadata().is_ok();
+            if path_of_root.is_dir() && (!require_symlink || system_symlink || !system_present) {
+                /*
+                 * ROMs may expose the partition as a symlink
+                 * (/product -> /my_product, /system/product -> /product).
+                 * Mounting through that symlink path makes the directory
+                 * walk see a symlink where the module supplies a directory
+                 * and silently skips the whole partition, so target the
+                 * canonical directory and key the node by its real name.
+                 */
+                let real_root = fs::canonicalize(&path_of_root).unwrap_or(path_of_root);
+                let target_name = real_root
+                    .strip_prefix("/")
+                    .ok()
+                    .filter(|p| p.components().count() == 1)
+                    .and_then(|p| p.to_str())
+                    .map(str::to_string)
+                    .unwrap_or_else(|| partition.to_string());
+                if let Some(mut node) = system.children.remove(partition) {
+                    node.name = target_name.clone();
+                    match root.children.entry(target_name.clone()) {
+                        Entry::Occupied(mut slot) => {
+                            if slot.get().file_type == Directory && node.file_type == Directory {
+                                merge_node(slot.get_mut(), node);
+                            }
+                        }
+                        Entry::Vacant(slot) => {
+                            slot.insert(node);
+                        }
+                    }
                 }
             }
         }
@@ -806,7 +833,8 @@ fn is_app_visible_resource(path: &Path) -> bool {
     if !matches!(
         partition,
         "system" | "system_ext" | "vendor" | "product" | "odm" | "oem"
-    ) {
+    ) && !partition.starts_with("my_")
+    {
         return false;
     }
     for segment in parts {
