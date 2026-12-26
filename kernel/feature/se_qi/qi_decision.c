@@ -452,7 +452,8 @@ static bool qi_compute_av_user_shadow(u32 ssid, u32 tsid, u16 tclass, struct av_
     avd->allowed = 0;
     avd->auditallow = 0;
     avd->auditdeny = 0xffffffffu;
-    avd->seqno = READ_ONCE(shadow_pol->latest_granting);
+    /* Report the visible live policy epoch to user-space /access oracles. */
+    avd->seqno = READ_ONCE(live_pol->latest_granting);
     avd->flags = 0;
 
     spdb = &shadow_pol->policydb;

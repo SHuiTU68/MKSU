@@ -32,6 +32,8 @@ size_t g_qi_policy_base_len __read_mostly;
 
 static struct selinux_policy *g_qi_stock_pol __read_mostly;
 static bool g_qi_hiding __read_mostly = true;
+static u32 g_qi_base_seqno __read_mostly = 1;
+
 static DEFINE_MUTEX(g_qi_init_mutex);
 
 bool ksu_qi_active(void)
@@ -42,21 +44,6 @@ bool ksu_qi_active(void)
 bool ksu_qi_engine_active(void)
 {
     return READ_ONCE(g_qi_armed);
-}
-
-static inline u32 qi_next_seqno(u32 cur)
-{
-    return cur == (u32)-1 ? 1u : cur + 1u;
-}
-
-/* Keep live policy seqno >= shadow seqno so pass-through decisions cache cleanly. */
-static void qi_bump_live_seqno_locked(u32 seqno)
-{
-    struct selinux_policy *live =
-        rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
-
-    if (live && live->latest_granting < seqno)
-        WRITE_ONCE(live->latest_granting, seqno);
 }
 
 static bool qi_validate_symtab_prefix(struct policydb *old_db, struct policydb *new_db, u32 sym)
@@ -129,10 +116,7 @@ static struct selinux_policy *qi_clone_shadow_with_bools(struct selinux_policy *
         return ERR_PTR(-EOPNOTSUPP);
     }
     new_shadow->policydb.len = qi_shadow_policy_bound(&new_shadow->policydb);
-    seq = old_shadow->latest_granting;
-    if (live_pol->latest_granting > seq)
-        seq = live_pol->latest_granting;
-    seq = qi_next_seqno(seq);
+    seq = READ_ONCE(g_qi_base_seqno);
     new_shadow->latest_granting = seq;
     *seqno_out = seq;
     return new_shadow;
@@ -346,6 +330,7 @@ int ksu_qi_apply_kernelsu_rules(void)
     qi_apply_ksu_rules_to_db(&shadow_pol->policydb);
     shadow_pol->policydb.len = qi_shadow_policy_bound(&shadow_pol->policydb);
     live_seqno = live_pol->latest_granting;
+    WRITE_ONCE(g_qi_base_seqno, live_seqno);
     shadow_pol->latest_granting = live_seqno;
 
     old_shadow = rcu_dereference_protected(g_qi_shadow_pol, lockdep_is_held(&selinux_state.policy_mutex));
@@ -421,7 +406,7 @@ int ksu_qi_handle_sepolicy_begin(struct selinux_policy **new_pol, struct selinux
 void ksu_qi_handle_sepolicy_commit(struct selinux_policy *new_pol, struct selinux_policy *old_pol)
 {
     struct selinux_policy *live_pol;
-    u32 new_seqno = qi_next_seqno(old_pol ? old_pol->latest_granting : 1u);
+    u32 new_seqno = READ_ONCE(g_qi_base_seqno);
     bool hidden;
 
     live_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));
@@ -435,8 +420,6 @@ void ksu_qi_handle_sepolicy_commit(struct selinux_policy *new_pol, struct selinu
             rcu_assign_pointer(selinux_state.policy, new_pol);
         else
             pr_warn("se_qi: live policy drifted during sepolicy commit\n");
-    } else {
-        qi_bump_live_seqno_locked(new_seqno);
     }
     mutex_unlock(&selinux_state.policy_mutex);
 
@@ -577,13 +560,11 @@ int qi_absorb_load_blob(const void *data, size_t len)
         WRITE_ONCE(g_qi_policy_base_len, (size_t)len);
     new_pol->policydb.len = qi_shadow_policy_bound(&new_pol->policydb);
 
-    new_seqno = qi_next_seqno(old_shadow->latest_granting);
+    new_seqno = READ_ONCE(g_qi_base_seqno);
     new_pol->latest_granting = new_seqno;
     rcu_assign_pointer(g_qi_shadow_pol, new_pol);
     if (!hidden)
         rcu_assign_pointer(selinux_state.policy, new_pol);
-    else
-        qi_bump_live_seqno_locked(new_seqno);
     mutex_unlock(&selinux_state.policy_mutex);
 
     synchronize_rcu();
@@ -650,6 +631,9 @@ void qi_bool_commit_unlock(bool success, struct selinux_policy *old_live, struct
         if (old_live && old_live == stock) {
             /* Hidden mode: security_set_bools() replaced and freed stock live. */
             if (live && live != old_live) {
+                u32 base_seqno = live->latest_granting;
+
+                WRITE_ONCE(g_qi_base_seqno, base_seqno);
                 WRITE_ONCE(g_qi_stock_pol, live);
                 WRITE_ONCE(g_qi_live_base, live);
                 if (shadow) {
@@ -659,20 +643,24 @@ void qi_bool_commit_unlock(bool success, struct selinux_policy *old_live, struct
                     new_shadow = qi_clone_shadow_with_bools(shadow, live, &seq);
                     if (!IS_ERR(new_shadow)) {
                         rcu_assign_pointer(g_qi_shadow_pol, new_shadow);
-                        qi_bump_live_seqno_locked(seq);
                         to_destroy = shadow;
                         reset_seqno = seq;
                     } else {
                         pr_warn("se_qi: bool sync to shadow failed rc=%ld\n", PTR_ERR(new_shadow));
-                        reset_seqno = live->latest_granting;
+                        reset_seqno = base_seqno;
                     }
+                } else {
+                    reset_seqno = base_seqno;
                 }
             }
         } else if (old_live && old_live == old_shadow) {
             /* Unhidden mode: security_set_bools() replaced live shadow policy. */
             if (live && live != old_live) {
+                u32 base_seqno = live->latest_granting;
+
+                WRITE_ONCE(g_qi_base_seqno, base_seqno);
                 rcu_assign_pointer(g_qi_shadow_pol, live);
-                reset_seqno = live->latest_granting;
+                reset_seqno = base_seqno;
             }
         } else {
             pr_warn("se_qi: bool commit on drifted live policy\n");
@@ -726,10 +714,7 @@ static int qi_set_hiding_mode(bool enable)
         return -EBUSY;
     }
 
-    new_seqno = shadow->latest_granting;
-    if (live->latest_granting > new_seqno)
-        new_seqno = live->latest_granting;
-    new_seqno = qi_next_seqno(new_seqno);
+    new_seqno = READ_ONCE(g_qi_base_seqno);
     if (enable) {
         /*
          * Rebuild stock with the current boolean states so /boolean reads and
