@@ -8,6 +8,8 @@ import androidx.core.content.edit
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.topjohnwu.superuser.ShellUtils
 import me.weishu.kernelsu.Natives
+import me.weishu.kernelsu.data.model.FolkMountMode
+import me.weishu.kernelsu.data.model.FolkMountStatus
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.magica.BootCompletedReceiver
 import me.weishu.kernelsu.ui.UiMode
@@ -17,6 +19,8 @@ import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getFeaturePersistValue
 import me.weishu.kernelsu.ui.util.getFeatureStatus
 import me.weishu.kernelsu.ui.util.getFeatureValue
+import me.weishu.kernelsu.ui.util.runKsudCommand
+import org.json.JSONObject
 import java.security.SecureRandom
 
 private const val SETTINGS_PREFS = "settings"
@@ -255,6 +259,23 @@ class SettingsRepositoryImpl : SettingsRepository {
     override fun setDefaultUmountModules(enabled: Boolean): Boolean = Natives.setDefaultUmountModules(enabled)
 
     override fun isLkmMode(): Boolean = Natives.isLkmMode
+
+    override suspend fun getFolkMountStatus(): Result<FolkMountStatus> =
+        runCatching {
+            val payload = runKsudCommand("mount status --json")
+                .lineSequence()
+                .map(String::trim)
+                .firstOrNull { it.isNotEmpty() }
+                ?: error("ksud mount status returned no payload")
+            FolkMountStatus.fromJson(JSONObject(payload))
+        }
+
+    override suspend fun setFolkMountMode(mode: FolkMountMode): Result<Unit> =
+        runCatching {
+            check(execKsud("mount set-mode ${mode.token}", true)) {
+                "ksud mount set-mode ${mode.token} failed"
+            }
+        }
 
     override fun execKsudFeatureSave() {
         execKsud("feature save", true)

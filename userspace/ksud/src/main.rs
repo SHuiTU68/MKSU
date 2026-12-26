@@ -37,6 +37,8 @@ mod late_load;
 mod lkm_image;
 mod lkm_image_btf;
 #[cfg(target_os = "android")]
+mod magic_mount;
+#[cfg(target_os = "android")]
 mod magica;
 #[cfg(target_os = "android")]
 mod metamodule;
@@ -44,6 +46,12 @@ mod metamodule;
 mod module;
 #[cfg(target_os = "android")]
 mod module_config;
+#[cfg(target_os = "android")]
+mod mount_flow;
+#[cfg(target_os = "android")]
+mod mount_guard;
+#[cfg(target_os = "android")]
+mod mount_plan;
 #[cfg(target_os = "android")]
 mod path_hide;
 #[cfg(target_os = "android")]
@@ -60,6 +68,8 @@ mod restorecon;
 mod sepolicy;
 #[cfg(target_os = "android")]
 mod soft_reboot;
+#[cfg(target_os = "android")]
+mod startup_epoch;
 #[cfg(target_os = "android")]
 mod su;
 #[cfg(target_os = "android")]

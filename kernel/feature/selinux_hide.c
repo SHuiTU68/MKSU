@@ -645,6 +645,11 @@ static void ksu_selinux_hide_disable()
     ksu_selinux_hide_unhook();
 }
 
+bool ksu_selinux_hide_effective(void)
+{
+    return ksu_selinux_hide_enabled && ksu_selinux_hide_running;
+}
+
 static int selinux_hide_feature_get(u64 *value)
 {
     *value = ksu_selinux_hide_enabled ? 1 : 0;

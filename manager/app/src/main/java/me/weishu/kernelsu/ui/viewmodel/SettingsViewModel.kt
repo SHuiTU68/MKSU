@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
+import me.weishu.kernelsu.data.model.FolkMountMode
+import me.weishu.kernelsu.data.model.FolkMountStatus
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ksuApp
@@ -73,6 +75,7 @@ class SettingsViewModel(
             val isAvcSpoofEnabled = repo.isAvcSpoofEnabled()
             val hideMountsStatus = repo.getHideMountsStatus()
             val isHideMountsEnabled = repo.isHideMountsEnabled()
+            val folkMountStatus = repo.getFolkMountStatus().getOrNull()
             val sulogStatus = repo.getSulogStatus()
             val isSulogEnabled = if (sulogStatus == "forced") {
                 repo.getSulogValue() == 1L
@@ -134,6 +137,7 @@ class SettingsViewModel(
                     isAvcSpoofEnabled = isAvcSpoofEnabled,
                     hideMountsStatus = hideMountsStatus,
                     isHideMountsEnabled = isHideMountsEnabled,
+                    folkMountStatus = folkMountStatus,
                     sulogStatus = sulogStatus,
                     isSulogEnabled = isSulogEnabled,
                     isDefaultUmountModules = isDefaultUmountModules,
@@ -376,6 +380,32 @@ class SettingsViewModel(
             if (status == 0) {
                 repo.execKsudFeatureSave()
                 _uiState.update { it.copy(isHideMountsEnabled = enabled) }
+            }
+        }
+    }
+
+    fun setBuiltinMountEnabled(enabled: Boolean) {
+        val state = _uiState.value
+        if (state.isFolkMountWriting || state.folkMountStatus == null) return
+        _uiState.update { it.copy(isFolkMountWriting = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val mode = if (enabled) FolkMountMode.BUILTIN else FolkMountMode.OFF
+            val result = repo.setFolkMountMode(mode)
+            val refreshed = repo.getFolkMountStatus().getOrNull()
+            _uiState.update {
+                it.copy(
+                    folkMountStatus = refreshed,
+                    isFolkMountWriting = false,
+                )
+            }
+            if (result.isFailure) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        ksuApp,
+                        R.string.settings_builtin_mount_failed,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
         }
     }

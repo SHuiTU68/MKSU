@@ -75,8 +75,6 @@ pub fn on_post_fs_data() -> Result<()> {
         }
     }
 
-    let module_dir = defs::MODULE_DIR;
-
     assets::ensure_binaries(true).with_context(|| "Failed to extract bin assets")?;
 
     crate::hot_install::clean_trash();
@@ -142,9 +140,9 @@ pub fn on_post_fs_data() -> Result<()> {
         warn!("load system.prop failed: {e}");
     }
 
-    // execute metamodule mount script
-    if let Err(e) = metamodule::exec_mount_script(module_dir) {
-        warn!("execute metamodule mount failed: {e}");
+    // mount modules with the configured provider (built-in Folk Mount or metamodule)
+    if let Err(e) = crate::magic_mount::mount_selected_provider() {
+        warn!("mount modules failed: {e:#}");
     }
 
     run_stage("post-mount", wait);
@@ -220,6 +218,10 @@ pub fn on_boot_completed() {
     run_stage("boot-completed", ScriptWait::NoWait);
 
     crate::path_hide::boot_apply(true);
+
+    if let Err(e) = crate::mount_guard::clear_if_ours(Path::new(defs::MOUNT_INFLIGHT)) {
+        warn!("clear mount guard failed: {e:#}");
+    }
 }
 
 fn catch_bootlog(logname: &str, command: &[&str]) -> Result<()> {

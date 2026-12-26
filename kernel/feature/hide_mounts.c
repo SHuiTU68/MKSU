@@ -31,6 +31,7 @@
 
 #include "klog.h" // IWYU pragma: keep
 #include "feature/kernel_umount.h"
+#include "feature/selinux_hide.h"
 #include "hook/patch_memory.h"
 #include "infra/symbol_resolver.h"
 #include "policy/allowlist.h"
@@ -89,7 +90,7 @@ static bool hide_mounts_char_equal(char a, char b)
 static bool hide_mounts_has_marker(const char *text, size_t len)
 {
     static const char *const markers[] = {
-        "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk",
+        "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk", "FolkMount",
     };
     unsigned int i;
 
@@ -285,8 +286,9 @@ static bool hide_mounts_should_filter(void)
     bool isolated = is_isolated_process(uid);
 
     /* Only apps that would have their modules unmounted get the filtered
-     * view; isolated processes and normal app processes are both covered. */
-    return (is_appuid(uid) || isolated) && (isolated || ksu_uid_should_umount(uid));
+     * view; isolated processes and normal app processes are both covered,
+     * and enabling SELinux hiding also enables the filtered view. */
+    return (is_appuid(uid) || isolated) && (isolated || ksu_selinux_hide_effective() || ksu_uid_should_umount(uid));
 }
 
 static int hide_mounts_open(struct inode *inode, struct file *file, unsigned int index)
@@ -299,7 +301,7 @@ static int hide_mounts_open(struct inode *inode, struct file *file, unsigned int
     ret = hide_mounts_call_open(hook->original_open, inode, file);
     if (ret)
         return ret;
-    if (!smp_load_acquire(&hide_mounts_enabled) || !file->private_data)
+    if (!(smp_load_acquire(&hide_mounts_enabled) || ksu_selinux_hide_effective()) || !file->private_data)
         return 0;
 
     m = file->private_data;

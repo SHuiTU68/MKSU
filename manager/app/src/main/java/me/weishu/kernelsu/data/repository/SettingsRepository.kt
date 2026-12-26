@@ -58,6 +58,9 @@ interface SettingsRepository {
     fun isHideMountsEnabled(): Boolean
     fun setHideMountsEnabled(enabled: Boolean): Int
 
+    suspend fun getFolkMountStatus(): Result<me.weishu.kernelsu.data.model.FolkMountStatus>
+    suspend fun setFolkMountMode(mode: me.weishu.kernelsu.data.model.FolkMountMode): Result<Unit>
+
     suspend fun getSulogStatus(): String
     suspend fun getSulogPersistValue(): Long?
     suspend fun getSulogValue(): Long?

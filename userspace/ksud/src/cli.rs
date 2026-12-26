@@ -165,6 +165,24 @@ enum Commands {
         #[command(subcommand)]
         command: crate::path_hide::Command,
     },
+
+    /// Manage built-in module mounting (Folk Mount / metamodule)
+    Mount {
+        #[command(subcommand)]
+        command: MountCommand,
+    },
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum MountCommand {
+    /// Show the configured mode and current-boot mount state
+    Status {
+        /// Emit a single JSON object
+        #[arg(long)]
+        json: bool,
+    },
+    /// Switch the module mount provider (auto, builtin, metamodule, off)
+    SetMode { mode: String },
 }
 
 #[derive(clap::Subcommand, Debug)]
@@ -875,6 +893,10 @@ pub fn run() -> Result<()> {
             Initrc::Refresh => regenerate_preinit(),
         },
         Commands::PathHide { command } => crate::path_hide::run(&command),
+        Commands::Mount { command } => match command {
+            MountCommand::Status { json } => crate::magic_mount::print_status(json),
+            MountCommand::SetMode { mode } => crate::magic_mount::set_mode(&mode),
+        },
     };
 
     if let Err(e) = &result {

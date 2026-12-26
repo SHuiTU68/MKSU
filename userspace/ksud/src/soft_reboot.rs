@@ -207,6 +207,9 @@ pub fn soft_reboot() -> Result<()> {
     terminate_waitsys(&mut waitsys);
 
     info!("post-fs-data");
+    if let Err(e) = crate::startup_epoch::advance_soft_reboot() {
+        warn!("advance startup epoch failed: {e:#}");
+    }
     on_post_fs_data()?;
     info!("start");
     let status = Command::new("start").status().context("start failed")?;

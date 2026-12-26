@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Icon
@@ -120,6 +121,17 @@ private fun FeatureSettingsMaterialScreen() {
                             enabled = uiState.hideMountsStatus == "supported",
                             checked = uiState.isHideMountsEnabled,
                             onCheckedChange = viewModel::setHideMountsEnabled
+                        )
+                    },
+                    {
+                        val folkMount = uiState.folkMountStatus
+                        SegmentedSwitchItem(
+                            icon = Icons.Filled.Folder,
+                            title = stringResource(id = R.string.settings_builtin_mount),
+                            summary = stringResource(id = R.string.settings_builtin_mount_summary),
+                            enabled = folkMount != null && !uiState.isFolkMountWriting,
+                            checked = folkMount?.isBuiltinSelected == true,
+                            onCheckedChange = viewModel::setBuiltinMountEnabled
                         )
                     },
                     {

@@ -46,6 +46,11 @@ bool ksu_qi_engine_active(void)
     return READ_ONCE(g_qi_armed);
 }
 
+bool ksu_selinux_hide_effective(void)
+{
+    return ksu_qi_active();
+}
+
 static bool qi_validate_symtab_prefix(struct policydb *old_db, struct policydb *new_db, u32 sym)
 {
     struct symtab *old_st = &old_db->symtab[sym];

@@ -49,6 +49,10 @@ data class SettingsUiState(
     val hideMountsStatus: String = "",
     val isHideMountsEnabled: Boolean = false,
 
+    // Built-in Folk Mount
+    val folkMountStatus: me.weishu.kernelsu.data.model.FolkMountStatus? = null,
+    val isFolkMountWriting: Boolean = false,
+
     // SU Log
     val sulogStatus: String = "",
     val isSulogEnabled: Boolean = false,
@@ -87,6 +91,7 @@ data class SettingsScreenActions(
     val onSetSelinuxHideEnabled: (Boolean) -> Unit,
     val onSetAvcSpoofEnabled: (Boolean) -> Unit,
     val onSetHideMountsEnabled: (Boolean) -> Unit,
+    val onSetBuiltinMountEnabled: (Boolean) -> Unit = {},
     val onSetSulogEnabled: (Boolean) -> Unit,
     val onSetAdbRootEnabled: (Boolean) -> Unit,
     val onSetShellSuAdbOnlyEnabled: (Boolean) -> Unit,

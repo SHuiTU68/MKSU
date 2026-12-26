@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Security
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
@@ -147,6 +148,17 @@ fun FeatureSettingsMiuixScreen() {
                                 checked = uiState.isHideMountsEnabled,
                                 onCheckedChange = viewModel::setHideMountsEnabled,
                                 enabled = uiState.hideMountsStatus == "supported",
+                            )
+                        }
+                        item {
+                            val folkMount = uiState.folkMountStatus
+                            CouixSwitchItem(
+                                title = stringResource(id = R.string.settings_builtin_mount),
+                                summary = stringResource(id = R.string.settings_builtin_mount_summary),
+                                icon = Icons.Filled.Folder,
+                                checked = folkMount?.isBuiltinSelected == true,
+                                onCheckedChange = viewModel::setBuiltinMountEnabled,
+                                enabled = folkMount != null && !uiState.isFolkMountWriting,
                             )
                         }
                         item {

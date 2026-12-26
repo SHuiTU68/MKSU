@@ -32,6 +32,7 @@
 #include "feature/hide_mounts.h"
 #include "feature/path_hide.h"
 #include "feature/selinux_hide.h"
+#include "feature/selinux_hide_guard.h"
 #include "feature/module_blacklist.h"
 #include "feature/shell_su_adb_only.h"
 #include "infra/symbol_resolver.h"
@@ -173,6 +174,7 @@ int __init kernelsu_init(void)
     ksu_lsm_hook_init();
     ksu_path_hide_init();
     ksu_selinux_hide_init();
+    ksu_selinux_hide_guard_init();
     ksu_shell_su_adb_only_init();
     ksu_avc_spoof_init();
     ksu_hide_mounts_init();
@@ -269,6 +271,7 @@ void __exit kernelsu_exit(void)
     ksu_hide_mounts_exit();
     ksu_avc_spoof_exit();
     ksu_shell_su_adb_only_exit();
+    ksu_selinux_hide_guard_exit();
     ksu_selinux_hide_exit();
     ksu_lsm_hook_exit();
     ksu_adb_root_exit();
