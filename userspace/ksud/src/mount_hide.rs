@@ -1107,12 +1107,10 @@ impl Drop for Payload {
     }
 }
 
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(target_arch = "aarch64", target_arch = "riscv64"))]
 const SYS_ADD_KEY: libc::c_long = 217;
 #[cfg(target_arch = "x86_64")]
 const SYS_ADD_KEY: libc::c_long = 248;
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-compile_error!("magic_hide: unsupported architecture");
 
 fn to_bytes(rec: &Urec) -> [u8; std::mem::size_of::<Urec>()] {
     // SAFETY: Urec is repr(C) and the output array has exactly its size.
