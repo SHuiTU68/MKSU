@@ -2079,6 +2079,7 @@ MH_SEQ_FNS(mh_kallsyms, MH_K_KALLSYMS)
 MH_HOT_FNS(mh_statfs, MH_K_STATFS)
 MH_HOT_FNS(mh_getattr, MH_K_GETATTR)
 
+// clang-format off
 #define MH_SEQ_RP(sym, tag)                                                                                            \
     {                                                                                                                  \
         .kp = { .symbol_name = sym }, .entry_handler = tag##_entry, .handler = tag##_ret,                              \
@@ -2090,6 +2091,7 @@ MH_HOT_FNS(mh_getattr, MH_K_GETATTR)
         .kp = { .symbol_name = sym }, .entry_handler = tag##_entry, .handler = tag##_ret,                              \
         .data_size = sizeof(struct mh_hot_inst), .maxactive = maxact,                                                  \
     }
+// clang-format on
 
 static struct kretprobe g_rp_mountinfo = MH_SEQ_RP("show_mountinfo", mh_mountinfo);
 static struct kretprobe g_rp_vfsmnt = MH_SEQ_RP("show_vfsmnt", mh_vfsmnt);
