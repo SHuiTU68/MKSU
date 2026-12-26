@@ -375,7 +375,11 @@ static int __nocfi guard_ptrace_access_check(struct task_struct *child, unsigned
     return original ? original(child, mode) : 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
 static int __nocfi guard_getprocattr(struct task_struct *p, const char *name, char **value)
+#else
+static int __nocfi guard_getprocattr(struct task_struct *p, char *name, char **value)
+#endif
 {
     guard_getprocattr_fn original = READ_ONCE(guard_getprocattr_hook.original);
 
@@ -384,7 +388,7 @@ static int __nocfi guard_getprocattr(struct task_struct *p, const char *name, ch
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
     return original ? original(p, name, value) : -EINVAL;
 #else
-    return original ? original(p, (char *)name, value) : -EINVAL;
+    return original ? original(p, name, value) : -EINVAL;
 #endif
 }
 
