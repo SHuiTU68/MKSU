@@ -202,6 +202,7 @@ pub fn on_services() {
 
     info!("on_services triggered!");
     run_stage("service", ScriptWait::NoWait);
+    crate::magic_mount::refresh_active_hide();
 }
 
 pub fn on_boot_completed() {
@@ -216,6 +217,7 @@ pub fn on_boot_completed() {
     crate::preinit::on_boot_completed();
 
     run_stage("boot-completed", ScriptWait::NoWait);
+    crate::magic_mount::refresh_active_hide();
 
     crate::path_hide::boot_apply(true);
 

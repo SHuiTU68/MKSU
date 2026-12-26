@@ -1,30 +1,24 @@
-//! Folk Mount: switchable built-in module mounting inspired by magic_mount and
-//! FinaSU's Folk Mount implementation.
+//! Switchable built-in module mounting based on SHuiTU68/magic_mount.
 //!
-//! The executor builds a merged plan from `/data/adb/modules` and publishes it
-//! with a root-only tmpfs work directory plus bind/move mounts. Every failure
-//! rolls back in reverse order, targets are registered in the kernel umount
-//! list, and a durable per-boot guard records the injection step before it runs
-//! so a boot that stops inside it is not repeated automatically.
+//! The Rust engine builds one merged view of `/data/adb/modules`, mounts it
+//! through a root-only tmpfs workspace, publishes the resulting mount records
+//! to the in-kernel magic_hide core, and registers covered targets in the
+//! KernelSU umount list. A durable per-boot guard and lock keep concurrent or
+//! repeated boot runs from stacking mounts.
 
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use log::{info, warn};
-use rustix::fs::{FlockOperation, Gid, MetadataExt, Mode, Uid, chmod, chown, flock};
-use rustix::mount::{
-    MountFlags, MountPropagationFlags, UnmountFlags, mount, mount_bind, mount_change, mount_move,
-    unmount,
-};
+use rustix::fs::{FlockOperation, flock};
 use serde_json::json;
 
 use crate::defs;
 use crate::mount_flow::{MountFailure, MountPaths, ProviderRun, RuntimeRecord};
 pub use crate::mount_flow::{MountMode, MountOutcome, Provider};
 use crate::mount_guard;
-use crate::mount_plan::{self, FileMeta, MountOps, Node, NodeFileType, RealDirEntry};
 
 /// Read the configured mount mode from [`defs::FOLK_MOUNT_CONFIG`].
 ///
@@ -178,211 +172,6 @@ impl MountLock {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Android executor
-// ---------------------------------------------------------------------------
-
-/// Executor primitives backed by std/std::fs, rustix, extattr and ksucalls.
-struct AndroidOps;
-
-pub fn read_opaque(path: &Path) -> Result<bool> {
-    const REPLACE_DIR_XATTR: &str = "trusted.overlay.opaque";
-    match extattr::lgetxattr(path, REPLACE_DIR_XATTR) {
-        Ok(value) => Ok(String::from_utf8_lossy(&value) == "y"),
-        // `extattr` reports `errno::Errno`; ENODATA/ENOATTR means "absent".
-        Err(e) if e.0 == libc::ENODATA => Ok(false),
-        Err(e) => Err(e).with_context(|| format!("read {REPLACE_DIR_XATTR} of {}", path.display())),
-    }
-}
-
-impl MountOps for AndroidOps {
-    fn read_dir(&self, path: &Path) -> Result<Vec<RealDirEntry>> {
-        let mut entries = Vec::new();
-        for entry in fs::read_dir(path).with_context(|| format!("read dir {}", path.display()))? {
-            let entry = entry.with_context(|| format!("read entry in {}", path.display()))?;
-            let meta = entry
-                .metadata()
-                .with_context(|| format!("stat {}", entry.path().display()))?;
-            if let Some(file_type) = NodeFileType::from_entry_meta(mount_plan::entry_meta(&meta)) {
-                entries.push(RealDirEntry {
-                    name: entry.file_name().to_string_lossy().into_owned(),
-                    file_type,
-                });
-            } else {
-                warn!(
-                    "folk mount: ignoring unsupported entry {}",
-                    entry.path().display()
-                );
-            }
-        }
-        Ok(entries)
-    }
-
-    fn symlink_metadata(&self, path: &Path) -> Result<mount_plan::EntryMeta> {
-        let meta =
-            fs::symlink_metadata(path).with_context(|| format!("stat {}", path.display()))?;
-        Ok(mount_plan::entry_meta(&meta))
-    }
-
-    fn metadata(&self, path: &Path) -> Result<FileMeta> {
-        let meta = fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
-        Ok(FileMeta {
-            mode: meta.mode(),
-            uid: meta.uid(),
-            gid: meta.gid(),
-        })
-    }
-
-    fn read_link(&self, path: &Path) -> Result<PathBuf> {
-        fs::read_link(path).with_context(|| format!("read link {}", path.display()))
-    }
-
-    fn exists(&self, path: &Path) -> bool {
-        path.exists()
-    }
-
-    fn is_dir(&self, path: &Path) -> bool {
-        path.is_dir()
-    }
-
-    fn create_dir_all(&self, path: &Path) -> Result<()> {
-        fs::create_dir_all(path).with_context(|| format!("create dir {}", path.display()))
-    }
-
-    fn create_file(&self, path: &Path) -> Result<()> {
-        fs::File::create(path).with_context(|| format!("create file {}", path.display()))?;
-        Ok(())
-    }
-
-    fn symlink(&self, target: &Path, link: &Path) -> Result<()> {
-        std::os::unix::fs::symlink(target, link)
-            .with_context(|| format!("symlink {} -> {}", link.display(), target.display()))
-    }
-
-    fn chmod(&self, path: &Path, mode: u32) -> Result<()> {
-        chmod(path, Mode::from_raw_mode(mode)).with_context(|| format!("chmod {}", path.display()))
-    }
-
-    fn chown(&self, path: &Path, uid: u32, gid: u32) -> Result<()> {
-        chown(path, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)))
-            .with_context(|| format!("chown {}", path.display()))
-    }
-
-    fn lgetfilecon(&self, path: &Path) -> Result<String> {
-        crate::restorecon::lgetfilecon(path)
-    }
-
-    fn lsetfilecon(&self, path: &Path, con: &str) -> Result<()> {
-        crate::restorecon::lsetfilecon(path, con)
-    }
-
-    fn mount_tmpfs(&self, name: &str, target: &Path) -> Result<()> {
-        mount(name, target, "tmpfs", MountFlags::empty(), None)
-            .with_context(|| format!("mount tmpfs on {}", target.display()))
-    }
-
-    fn mount_bind(&self, source: &Path, target: &Path) -> Result<()> {
-        mount_bind(source, target)
-            .with_context(|| format!("bind {} -> {}", source.display(), target.display()))
-    }
-
-    fn mount_move(&self, source: &Path, target: &Path) -> Result<()> {
-        mount_move(source, target)
-            .with_context(|| format!("move {} -> {}", source.display(), target.display()))
-    }
-
-    fn make_private(&self, path: &Path) -> Result<()> {
-        // Recursive on purpose: privatise the whole subtree so every bind clone
-        // we created below `path` leaves its source mount's peer group as well.
-        mount_change(
-            path,
-            MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-        )
-        .with_context(|| format!("make {} private", path.display()))
-    }
-
-    fn unmount_detach(&self, path: &Path) -> Result<()> {
-        unmount(path, UnmountFlags::DETACH).with_context(|| format!("detach {}", path.display()))
-    }
-
-    fn register_umount(&self, path: &Path) -> Result<()> {
-        let path = path
-            .to_str()
-            .with_context(|| format!("umount target {} is not valid UTF-8", path.display()))?;
-        crate::ksucalls::umount_list_add(path, libc::MNT_DETACH as u32)
-    }
-
-    fn unregister_umount(&self, path: &Path) -> Result<()> {
-        let path = path
-            .to_str()
-            .with_context(|| format!("umount target {} is not valid UTF-8", path.display()))?;
-        crate::ksucalls::umount_list_del(path)
-    }
-
-    fn report_mounted(&self) -> Result<()> {
-        crate::ksucalls::report_module_mounted();
-        Ok(())
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Orchestration
-// ---------------------------------------------------------------------------
-
-/// Build the merged plan from the real module directory, or `None` when no
-/// module contributes any file.
-fn collect_plan() -> Result<Option<Node>> {
-    let cfg = mount_plan::PlanConfig::new(
-        Path::new(defs::MODULE_DIR),
-        Path::new("/"),
-        Path::new("/system"),
-    );
-    let fs = mount_plan::StdFs::new(read_opaque as fn(&Path) -> Result<bool>);
-    mount_plan::collect_module_files(&fs, &cfg, |path| {
-        crate::module::read_module_prop(path)
-            .is_ok_and(|props| crate::metamodule::is_metamodule(&props))
-    })
-}
-
-/// Reject a symlinked or already-mounted work dir and make it root-only.
-fn prepare_work_dir(work_dir: &Path) -> Result<()> {
-    if work_dir.is_symlink() {
-        bail!(
-            "Folk Mount work dir {} is a symlink, refusing",
-            work_dir.display()
-        );
-    }
-    if is_mount_point(work_dir) {
-        bail!(
-            "Folk Mount work dir {} is already a mount point, refusing",
-            work_dir.display()
-        );
-    }
-    fs::create_dir_all(work_dir)
-        .with_context(|| format!("failed to create {}", work_dir.display()))?;
-    chmod(work_dir, Mode::from_raw_mode(0o700))
-        .with_context(|| format!("chmod {}", work_dir.display()))?;
-    chown(work_dir, Some(Uid::from_raw(0)), Some(Gid::from_raw(0)))
-        .with_context(|| format!("chown {}", work_dir.display()))?;
-    Ok(())
-}
-
-fn is_mount_point(path: &Path) -> bool {
-    let Ok(canonical) = path.canonicalize() else {
-        return false;
-    };
-    let Ok(mounts) = fs::read_to_string("/proc/self/mounts") else {
-        return false;
-    };
-    mounts.lines().any(|line| {
-        let mut fields = line.split_whitespace();
-        let _source = fields.next();
-        fields
-            .next()
-            .is_some_and(|mount_point| Path::new(mount_point) == canonical)
-    })
-}
-
 /// Ensure the process shares PID 1's mount namespace so mounts are visible to
 /// the rest of the system. Failing to compare namespaces only warns; failing to
 /// switch aborts the mount.
@@ -402,39 +191,23 @@ fn ensure_init_mnt_ns() -> Result<()> {
     }
 }
 
-/// Run the built-in executor and preserve the partial outcome on error.
+/// Run the SHuiTU68 magic mount engine and preserve the outcome on error.
 fn run_builtin() -> (MountOutcome, Option<anyhow::Error>) {
-    let plan = match collect_plan() {
-        Ok(plan) => plan,
-        Err(e) => return (MountOutcome::failed(Provider::Builtin), Some(e)),
-    };
-    if plan.is_none() {
-        info!("folk mount: no modules to mount, skipping");
-        return (MountOutcome::empty(Provider::Builtin), None);
+    match crate::magic_mount_engine::mount_builtin() {
+        Ok(count) => (
+            MountOutcome {
+                provider: Provider::Builtin,
+                target_count: count,
+                skipped_count: 0,
+                partial: false,
+                residue: Vec::new(),
+                noop: count == 0,
+                warnings: Vec::new(),
+            },
+            None,
+        ),
+        Err(error) => (MountOutcome::failed(Provider::Builtin), Some(error)),
     }
-
-    let work_dir = Path::new(defs::FOLK_MOUNT_WORK_DIR);
-    if let Err(e) = prepare_work_dir(work_dir) {
-        return (MountOutcome::failed(Provider::Builtin), Some(e));
-    }
-
-    let report = mount_plan::run_mount(
-        plan,
-        Path::new("/"),
-        work_dir,
-        defs::FOLK_MOUNT_FS_NAME,
-        &AndroidOps,
-    );
-    let outcome = MountOutcome {
-        provider: Provider::Builtin,
-        target_count: report.outcome.target_count,
-        skipped_count: report.outcome.skipped_count,
-        partial: report.outcome.partial,
-        residue: report.outcome.residue,
-        noop: report.error.is_none() && report.outcome.target_count == 0,
-        warnings: Vec::new(),
-    };
-    (outcome, report.error)
 }
 
 /// Run the selected metamodule's mount script. A disabled metamodule or a
@@ -446,6 +219,20 @@ fn run_metamodule() -> Result<MountOutcome> {
     crate::metamodule::exec_mount_script(defs::MODULE_DIR)?;
     outcome.noop = !has_script;
     Ok(outcome)
+}
+
+/// Re-publish the active built-in mount identity to the kernel after a stage
+/// that may have changed the mount table. No-op for disabled/metamodule modes.
+pub fn refresh_active_hide() {
+    if !matches!(resolve_provider(), Ok(Provider::Builtin)) {
+        return;
+    }
+    let Ok(epoch) = crate::startup_epoch::current_or_create() else {
+        return;
+    };
+    if read_runtime().is_some_and(|record| crate::mount_flow::may_have_mounts(&record, &epoch)) {
+        let _ = crate::mount_hide::refresh();
+    }
 }
 
 /// Android built-in executor entry point.
@@ -463,13 +250,16 @@ pub fn mount_modules() -> Result<MountOutcome> {
 
 fn run_provider(provider: Provider) -> ProviderRun {
     match provider {
-        Provider::Metamodule => match run_metamodule() {
-            Ok(outcome) => ProviderRun::Ok(outcome),
-            Err(error) => ProviderRun::Failed {
-                outcome: MountOutcome::failed(Provider::Metamodule),
-                error,
-            },
-        },
+        Provider::Metamodule => {
+            let _ = crate::mount_hide::disable();
+            match run_metamodule() {
+                Ok(outcome) => ProviderRun::Ok(outcome),
+                Err(error) => ProviderRun::Failed {
+                    outcome: MountOutcome::failed(Provider::Metamodule),
+                    error,
+                },
+            }
+        }
         Provider::Builtin => match mount_modules() {
             Ok(outcome) => ProviderRun::Ok(outcome),
             Err(error) => {
@@ -481,7 +271,10 @@ fn run_provider(provider: Provider) -> ProviderRun {
             }
         },
         // Handled before this point: mounting is disabled for this boot.
-        Provider::None => ProviderRun::Ok(MountOutcome::empty(Provider::None)),
+        Provider::None => {
+            let _ = crate::mount_hide::disable();
+            ProviderRun::Ok(MountOutcome::empty(Provider::None))
+        }
     }
 }
 
@@ -516,7 +309,9 @@ pub fn mount_selected_provider() -> Result<MountOutcome> {
     let provider = configured;
     let epoch = crate::startup_epoch::current_or_create()?;
     let paths = mount_paths();
-    if provider != Provider::None {
+    if provider == Provider::None {
+        let _ = crate::mount_hide::disable();
+    } else {
         ensure_init_mnt_ns()?;
         guard_reentrancy(&epoch.boot_id, epoch.generation, provider)?;
     }

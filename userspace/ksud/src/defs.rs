@@ -53,6 +53,7 @@ mod android {
     pub const DISABLE_FILE_NAME: &str = "disable";
     pub const UPDATE_FILE_NAME: &str = "update";
     pub const REMOVE_FILE_NAME: &str = "remove";
+    pub const SKIP_MOUNT_FILE_NAME: &str = "skip_mount";
     pub const MODULE_INIT_RC_DIR: &str = "initrc";
     pub const MODULE_PREINIT_DIR: &str = "preinit";
     pub const PREINIT_CONF: &str = "preinit.conf";
@@ -78,6 +79,12 @@ mod android {
     pub const MOUNT_INFLIGHT: &str = concatcp!(WORKING_DIR, "mount_inflight");
     pub const MOUNT_LOG: &str = concatcp!(LOG_DIR, "mount.log");
     pub const MOUNT_LOG_MAX_BYTES: u64 = 256 * 1024;
+
+    // SHuiTU68 magic_mount state and workspace
+    pub const MAGIC_MOUNT_DIR: &str = concatcp!(WORKING_DIR, "magic_mount/");
+    pub const MAGIC_MOUNT_TEMP_LEGACY: &str = "/sbin";
+    pub const MAGIC_MOUNT_TEMP: &str = "/debug_ramdisk";
+    pub const MAGIC_MOUNT_WORK_FALLBACK: &str = concatcp!(WORKING_DIR, "magic_mount_work");
 
     pub const KSU_BACKUP_DIR: &str = WORKING_DIR;
     pub const KSU_BACKUP_FILE_PREFIX: &str = "ksu_backup_";

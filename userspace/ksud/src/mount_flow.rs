@@ -365,7 +365,10 @@ pub fn run_mount_flow(
             previous
                 .as_ref()
                 .filter(|record| {
-                    matches!(record.result.as_str(), "mounting" | "partial" | "retained")
+                    matches!(
+                        record.result.as_str(),
+                        "mounting" | "partial" | "retained" | "mounted"
+                    )
                 })
                 .and_then(|record| record.provider.as_deref())
         })
