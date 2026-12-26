@@ -3,20 +3,19 @@
  * AVC log spoof: rewrite the target SID of SELinux denials raised by the
  * su domain so that audit records read "priv_app" instead of "su".
  *
- * Implemented as a kretprobe whose entry handler runs before slow_avc_audit()
- * reads its arguments; only the audit path is touched, the access checks
- * themselves are not changed.
+ * Implemented as an inline entry hook on slow_avc_audit(); the rewritten SID
+ * is passed to the original function through its .text trampoline.  Only the
+ * audit path is touched, the access checks themselves are not changed.
  */
 #include <linux/cred.h>
 #include <linux/init.h>
-#include <linux/kprobes.h>
-#include <linux/ptrace.h>
 #include <linux/security.h>
 #include <linux/string.h>
 #include <linux/version.h>
-#include <asm/ptrace.h>
 
 #include "arch.h"
+#include "hook/inline_hook.h"
+#include "infra/symbol_resolver.h"
 #include "klog.h" // IWYU pragma: keep
 #include "policy/feature.h"
 
@@ -27,81 +26,73 @@ static bool avc_spoof_ready;
 static u32 ksu_su_sid;
 static u32 ksu_priv_app_sid;
 
-#if defined(__aarch64__)
-static u32 audit_tsid(struct pt_regs *regs)
-{
+#if defined(__aarch64__) || defined(__x86_64__)
+
+KSU_INLINE_TRAMP_DEFINE(avc_spoof_tramp);
+static struct ksu_inline_hook avc_spoof_hook;
+static unsigned long avc_spoof_addr;
+
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
-    return (u32)regs->regs[1];
-#else
-    return (u32)regs->regs[2];
-#endif
+typedef int (*avc_audit_fn)(u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited, u32 denied, int result,
+                            void *a);
+
+static inline int __nocfi avc_call_orig(u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited, u32 denied,
+                                        int result, void *a)
+{
+    return ((avc_audit_fn)(unsigned long)avc_spoof_tramp)(ssid, tsid, tclass, requested, audited, denied, result, a);
 }
 
-static void audit_set_tsid(struct pt_regs *regs, u32 sid)
+static int avc_spoof_audit(u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited, u32 denied, int result, void *a)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
-    regs->regs[1] = sid;
-#else
-    regs->regs[2] = sid;
-#endif
+    if (avc_spoof_enabled && avc_spoof_ready && current_uid().val != 0 && tsid == ksu_su_sid)
+        tsid = ksu_priv_app_sid;
+    return avc_call_orig(ssid, tsid, tclass, requested, audited, denied, result, a);
 }
-#elif defined(__x86_64__)
-static u32 audit_tsid(struct pt_regs *regs)
-{
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
-    return (u32)regs->si;
 #else
-    return (u32)regs->dx;
-#endif
+typedef int (*avc_audit_fn)(void *state, u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited, u32 denied,
+                            int result, void *a);
+
+static inline int __nocfi avc_call_orig(void *state, u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited,
+                                        u32 denied, int result, void *a)
+{
+    return ((avc_audit_fn)(unsigned long)avc_spoof_tramp)(state, ssid, tsid, tclass, requested, audited, denied, result,
+                                                          a);
 }
 
-static void audit_set_tsid(struct pt_regs *regs, u32 sid)
+static int avc_spoof_audit(void *state, u32 ssid, u32 tsid, u16 tclass, u32 requested, u32 audited, u32 denied,
+                           int result, void *a)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
-    regs->si = sid;
-#else
-    regs->dx = sid;
-#endif
-}
-#else
-static u32 audit_tsid(struct pt_regs *regs)
-{
-    return 0;
-}
-
-static void audit_set_tsid(struct pt_regs *regs, u32 sid)
-{
+    if (avc_spoof_enabled && avc_spoof_ready && current_uid().val != 0 && tsid == ksu_su_sid)
+        tsid = ksu_priv_app_sid;
+    return avc_call_orig(state, ssid, tsid, tclass, requested, audited, denied, result, a);
 }
 #endif
 
-/* Runs before slow_avc_audit() is entered, so the rewritten SID is what the
- * audit record is built from.  Returning 0 means "no return instance". */
-static int avc_spoof_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+static void avc_spoof_install_hook(void)
 {
-    u32 tsid;
+    static const char *const names[] = { "slow_avc_audit" };
+    unsigned long addrs[1] = { 0 };
+    int rc;
 
-    if (!avc_spoof_enabled || !avc_spoof_ready)
-        return 0;
-    if (current_uid().val == 0)
-        return 0;
-
-    tsid = audit_tsid(regs);
-    if (tsid != ksu_su_sid)
-        return 0;
-
-    audit_set_tsid(regs, ksu_priv_app_sid);
-    return 0;
+    if (ksu_lookup_kernel_symbols(names, addrs, 1) <= 0 || !addrs[0]) {
+        pr_err("avc_spoof: slow_avc_audit symbol not found\n");
+        return;
+    }
+    avc_spoof_addr = addrs[0];
+    rc = ksu_inline_hook_install(&avc_spoof_hook, avc_spoof_addr, (void *)avc_spoof_audit, avc_spoof_tramp,
+                                 "slow_avc_audit");
+    if (rc)
+        pr_err("avc_spoof: failed to hook slow_avc_audit: %d\n", rc);
 }
 
-static struct kretprobe avc_spoof_kr = {
-    .kp = {
-        .symbol_name = "slow_avc_audit",
-    },
-    .entry_handler = avc_spoof_entry,
-    .maxactive = 64,
-};
+#else
 
-static bool avc_spoof_kr_registered;
+static void avc_spoof_install_hook(void)
+{
+    pr_warn("avc_spoof: unsupported architecture\n");
+}
+
+#endif
 
 static int avc_spoof_resolve_sids(void)
 {
@@ -166,23 +157,14 @@ void __init ksu_avc_spoof_init(void)
     if (ret)
         pr_info("avc_spoof: sids not resolvable yet: %d\n", ret);
 
-#if IS_ENABLED(CONFIG_KPROBES)
-    if (!register_kretprobe(&avc_spoof_kr)) {
-        avc_spoof_kr_registered = true;
-    } else {
-        pr_err("avc_spoof: failed to register slow_avc_audit kretprobe\n");
-    }
-#else
-    pr_warn("avc_spoof: CONFIG_KPROBES is disabled\n");
-#endif
+    avc_spoof_install_hook();
 }
 
 void __exit ksu_avc_spoof_exit(void)
 {
-#if IS_ENABLED(CONFIG_KPROBES)
-    if (avc_spoof_kr_registered)
-        unregister_kretprobe(&avc_spoof_kr);
-    avc_spoof_kr_registered = false;
+#if defined(__aarch64__) || defined(__x86_64__)
+    if (avc_spoof_hook.active)
+        ksu_inline_hook_remove(&avc_spoof_hook, "slow_avc_audit");
 #endif
     ksu_unregister_feature_handler(KSU_FEATURE_AVC_SPOOF);
 }

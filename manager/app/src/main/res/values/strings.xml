@@ -381,7 +381,7 @@
     <string name="settings_hide_mounts">Hide mount records</string>
     <string name="settings_hide_mounts_summary">Hide module mounts from /proc/self/mounts and mountinfo</string>
     <string name="settings_builtin_mount">Built-in mount</string>
-    <string name="settings_builtin_mount_summary">Mount modules with the built-in Folk Mount engine (tmpfs + bind); applies on next boot</string>
+    <string name="settings_builtin_mount_summary">Mount modules with the built-in MagicMount engine; applies on next boot</string>
     <string name="settings_builtin_mount_failed">Failed to change built-in mount mode</string>
     <string name="home_hook_mode">Hook mode</string>
     <string name="home_hook_mode_tracepoint">Tracepoint</string>

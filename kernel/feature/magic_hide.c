@@ -18,51 +18,46 @@
  *   6. getxattr("security.selinux") reports the workspace filesystem's label
  *      instead of the one the covered path had.
  *
- * Point 5 is handled outside the kretprobes: an ftrace op on the stat syscall
- * wrappers only records *who* asked (uid/pid/comm, gated by one atomic read
- * while the window is open), the module drains that table and answers with an
- * exempt-uid set that the visibility checks consult.  A kprobe cannot share a
- * function with an ftrace op on arm64, and deciding a per-process policy inside
- * the hot kretprobe would put a second policy lookup on every stat() in the
- * system; this keeps the hot path as it was.
+ * Point 5 is handled outside the hot hooks: four syscall wrappers are inline
+ * hooked only while the observation window is open, to record *who* asked
+ * (uid/pid/comm, gated by one atomic read), the module drains that table and
+ * answers with an exempt-uid set that the visibility checks consult.  Deciding
+ * a per-process policy inside the hot hook would put a second policy lookup on
+ * every stat() in the system; this keeps the hot path as it was.
  *
- * Points 1-3 are handled by filtering / rewriting the *completed* result, so
- * every hook is a kretprobe: a plain kprobe post_handler runs right after the
- * probed instruction is single-stepped, i.e. before the function body has
- * filled the seq_file buffer or the kstat/kstatfs structure, which makes
- * "fix up the output" impossible there.  A kretprobe entry_handler runs at
- * function entry and the return handler runs once the function is done, which
- * is exactly the point where the output can be changed:
+ * Points 1-3 are handled by filtering / rewriting the *completed* result.
+ * Every hook is a non-kprobe inline hook placed at the function entry, calling
+ * the original prologue through a .text trampoline and then fixing its output:
  *
- *   - show_mountinfo()/show_vfsmnt(): entry_handler records seq_file->count,
- *     return handler parses the freshly emitted line and, if its mountpoint
- *     belongs to a magic_mount target, rewinds seq_file->count.  A directory
- *     target only hides the tmpfs skeleton stacked on it; the stock mount at
- *     that mountpoint (an overlayfs over the product partition, for example)
- *     stays listed, because a clean boot shows it too;
- *   - vfs_statfs()/vfs_getattr(): entry_handler resolves the mount root in the
- *     anchor table and copies the native f_type / dev / statfs counters into
- *     the per-instance data, return handler writes them into the caller's
- *     struct;
- *   - m_show(): entry_handler only arms when the printed module is ourselves;
- *   - show_kprobe_addr(): return handler drops lines whose
- *     "symbol+0x0" token is one of our probe points.
+ *   - show_mountinfo()/show_vfsmnt()/show_vfsstat(): record seq_file->count
+ *     before the call and, after the original returns, parse the freshly
+ *     emitted line and rewind seq_file->count when its mountpoint belongs to a
+ *     magic_mount target.  A directory target only hides the tmpfs skeleton
+ *     stacked on it; the stock mount at that mountpoint (an overlayfs over the
+ *     product partition, for example) stays listed, because a clean boot shows
+ *     it too;
+ *   - vfs_statfs()/vfs_getattr(): after a successful call, resolve the mount
+ *     root in the anchor table and write the native f_type / dev / statfs
+ *     counters into the caller's struct;
+ *   - vfs_getxattr(): after a successful call, answer security.selinux from
+ *     the native context sampled by userspace before the mount existed;
+ *   - /proc/modules, /proc/kallsyms and the debugfs kprobes list are filtered
+ *     by swapping the seq_operations show slot in .rodata;
+ *   - /sys/module: kernfs_dir_fops.iterate_shared is wrapped so the directory
+ *     actor drops our kobject name for the duration of one readdir.
  *
- * Point 4's /proc/modules half is the m_show hook; the debugfs kprobes list
- * half is show_kprobe_addr.  The remaining identifiers are removed as well:
- * s_show drops the module's symbol lines from /proc/kallsyms, and
- * kernfs_fop_readdir swaps the directory actor for the duration of one
- * /sys/module listing so the kobject name never reaches userspace.  Both are
- * unconditional - they conceal the module, not a mount - and both are
- * optional, so a kernel without those symbols still loads the rest.
+ * The module and its probe points are therefore never visible, and none of the
+ * hiding code registers a kprobe or kretprobe.  That keeps it working on
+ * kernels with a restricted kprobe table or without CONFIG_KPROBES, and it
+ * cannot collide with ftrace/call-site patching on either architecture.
  *
- * Point 6 is a kretprobe on vfs_getxattr(): userspace samples the context of
- * every target before the mount exists and ships the distinct strings with the
- * table, so the answer is just a string copy from the anchor.  That fixes what
- * getfilecon()/ls -Z/stat -c %C report and makes the mount indistinguishable
- * from a stock one to anything that reads the label.  SELinux's own permission
- * checks consume the inode's in-kernel SID, which is neither readable nor
- * writable without the LSM internals; a module cannot change that half.
+ * Point 6 (getxattr): userspace samples the context of every target before the
+ * mount exists and ships the distinct strings with the table, so the answer is
+ * just a string copy from the anchor.  That fixes what getfilecon()/ls -Z/
+ * stat -c %C report and makes the mount indistinguishable from a stock one to
+ * anything that reads the label.  SELinux's own permission checks consume the
+ * inode's in-kernel SID, which is neither readable nor writable without the
+ * LSM internals; a module cannot change that half.
  *
  * The proc hooks do not depend only on the paths userspace records.  A line is
  * hidden when any of these signatures matches, so the mount table stays clean
@@ -81,31 +76,28 @@
  *
  * Cost model
  * ----------
- *  - The hot statfs/getattr kretprobes are registered only while at least one
- *    record exists and the policy is not OFF.  Their entry_handler starts with
- *    one atomic read and one fsuid check; on a miss it returns 1, which makes
- *    the kernel recycle the instance immediately (no return trampoline is
- *    installed), so unrelated stat/statfs calls only pay the breakpoint plus
- *    that early exit.
+ *  - The hot statfs/getattr/getxattr inline hooks are installed only while at
+ *    least one record exists and the policy is not OFF.  Their replacement
+ *    starts with one atomic read and, on a miss, just forwards through the
+ *    trampoline, so unrelated stat/statfs calls only pay the wrapper check.
  *  - The anchor table is an RCU hash keyed by the mount root dentry (shared by
  *    every mount namespace copy), so a hit costs one hash, a linear probe and
  *    one pointer compare; no locks, no allocations.  Only the fields an
  *    anchor actually carries are written back.
- *  - The seq kretprobes only run while a proc/debugfs file is read, and their
- *    entry_handler bails out (again returning 1) as soon as the reader is not
- *    subject to the visibility policy.  mountinfo/mounts stay armed even when
- *    no record exists, because workspace mounts are matched by name.
+ *  - The seq hooks only run while a proc/debugfs file is read, and their
+ *    wrappers bail out as soon as the reader is not subject to the visibility
+ *    policy.  mountinfo/mounts stay armed even when no record exists, because
+ *    workspace mounts are matched by name.
  *
  * Control is driven from userspace through a private key type (see
  * magic_hide_uapi.h), so no control node exists to be discovered:
  *
  *     add_key("mh_sync", "sync", &page_ptr, 8, -1);
  *
- * 5.10 / 5.15 / 6.1 / 6.6 / 6.12 are handled: the kretprobe fields used here,
- * the vfs_getattr()/vfs_statfs() signatures and the list show functions are
- * identical on those trees (6.6 also keeps entry_handler/rethook semantics).
+ * 5.10 / 5.15 / 6.1 / 6.6 / 6.12 are handled: the vfs_getattr()/vfs_statfs()
+ * signatures and the list show functions are identical on those trees.
  * vfs_getxattr() is the one exception - it gained an idmap argument in 5.12 -
- * so its arguments are read through MH_XATTR_* below.
+ * so its signature is versioned below.
  */
 
 #define pr_fmt(fmt) "magic_hide: " fmt
@@ -117,7 +109,6 @@
 #include <linux/dcache.h>
 #include <linux/errno.h>
 #include <linux/fs.h>
-#include <linux/ftrace.h>
 #include <linux/hash.h>
 #include <linux/highmem.h>
 #include <linux/init.h>
@@ -125,7 +116,6 @@
 #include <linux/key-type.h>
 #include <linux/key.h>
 #include <linux/kernel.h>
-#include <linux/kprobes.h>
 #include <linux/list.h>
 #include <linux/mm.h>
 #include <linux/module.h>
@@ -146,6 +136,9 @@
 #include <linux/uaccess.h>
 #include <linux/version.h>
 
+#include "hook/inline_hook.h"
+#include "hook/patch_memory.h"
+#include "infra/symbol_resolver.h"
 #include "magic_hide_uapi.h"
 
 /*
@@ -189,31 +182,6 @@ struct mh_anchor {
     struct mh_ukstat ks; /* inode-level fields of the covered path */
 };
 
-/* seq_file views: remember the buffer offset at function entry. */
-struct mh_seq_inst {
-    struct seq_file *m;
-    struct vfsmount *mnt; /* show_vfsmnt()/show_vfsstat(), for the root field */
-    size_t start;
-};
-
-/* hot vfs_getattr / vfs_statfs: values resolved at entry, written at return. */
-struct mh_hot_inst {
-    void *out;
-    u64 dev;
-    u64 f_type;
-    u32 flags;
-    u32 m_flags;
-    struct mh_ustatfs st;
-    struct mh_ukstat ks;
-};
-
-/* vfs_getxattr("security.selinux"): the caller's buffer, resolved at return. */
-struct mh_xattr_inst {
-    void *value;
-    size_t size;
-    struct dentry *dentry;
-};
-
 static LIST_HEAD(g_anchors);
 static DEFINE_MUTEX(g_mutex);
 /*
@@ -248,46 +216,6 @@ static int g_nsb;
 /* Native SELinux contexts sampled by userspace before the mounts existed. */
 static char *g_sid[MH_SID_MAX];
 static u32 g_nsid;
-
-#if defined(CONFIG_X86_64)
-#define MH_PARM1(regs) ((regs)->di)
-#define MH_PARM2(regs) ((regs)->si)
-#define MH_PARM3(regs) ((regs)->dx)
-#define MH_PARM4(regs) ((regs)->cx)
-#define MH_PARM5(regs) ((regs)->r8)
-#define MH_SET_RET(regs, val) ((regs)->ax = (unsigned long)(val))
-#elif defined(CONFIG_ARM64)
-#define MH_PARM1(regs) ((regs)->regs[0])
-#define MH_PARM2(regs) ((regs)->regs[1])
-#define MH_PARM3(regs) ((regs)->regs[2])
-#define MH_PARM4(regs) ((regs)->regs[3])
-#define MH_PARM5(regs) ((regs)->regs[4])
-#define MH_SET_RET(regs, val) ((regs)->regs[0] = (unsigned long)(val))
-#else
-#error "magic_hide: unsupported architecture"
-#endif
-
-/*
- * vfs_getxattr() grew an idmap argument with idmapped mounts (5.12):
- *
- *   5.10      vfs_getxattr(dentry, name, value, size)
- *   5.15+     vfs_getxattr(idmap, dentry, name, value, size), idmap is a
- *             struct user_namespace * before 6.6 and struct mnt_idmap * after
- *
- * The 5.10 KMIs are built from their own headers, so the version check is
- * enough; it also keeps the unused extra register from being read on 5.10.
- */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
-#define MH_XATTR_DENTRY(regs) ((struct dentry *)MH_PARM2(regs))
-#define MH_XATTR_NAME(regs) ((const char *)MH_PARM3(regs))
-#define MH_XATTR_VALUE(regs) ((void *)MH_PARM4(regs))
-#define MH_XATTR_SIZE(regs) ((size_t)MH_PARM5(regs))
-#else
-#define MH_XATTR_DENTRY(regs) ((struct dentry *)MH_PARM1(regs))
-#define MH_XATTR_NAME(regs) ((const char *)MH_PARM2(regs))
-#define MH_XATTR_VALUE(regs) ((void *)MH_PARM3(regs))
-#define MH_XATTR_SIZE(regs) ((size_t)MH_PARM4(regs))
-#endif
 
 /* ------------------------------------------------------------------ */
 /* exempt uids (process-level policy)                                  */
@@ -447,31 +375,21 @@ static bool mh_hide_for_current(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* caller observation (ftrace, not kprobe)                             */
+/* caller observation (inline syscall hooks, no kprobe)                 */
 /* ------------------------------------------------------------------ */
 
 /*
- * The kretprobes below answer "what should this call return".  They cannot
- * answer "who is asking" without deciding inside the kprobe, and a kprobe
- * cannot be attached to a function that ftrace already patches on arm64.  The
- * caller identity therefore comes from a second, independent hook: an ftrace
- * op on the syscall wrappers, which is registered at boot (addresses are
- * resolved by lkm/loader from /proc/kallsyms and passed as module parameters)
- * and records uid/pid/comm per syscall into a small direct-mapped table.
+ * The hooks below answer "what should this call return".  They cannot answer
+ * "who is asking" without deciding inside the hot path, so caller identity
+ * comes from four syscall wrappers (statx/newfstatat/statfs/fstatfs) whose
+ * addresses userspace resolves from kallsyms (the wrappers are not reachable
+ * by symbol name on arm64) and passes as module parameters or over the key
+ * channel.  They are inline hooked only during the boot window and torn down
+ * as soon as userspace has drained the table, so no kprobe is involved.
  *
  * The module drains that table through MH_CMD_EVENTS and answers with
  * MH_CMD_POLICY, so the exemption list is decided in userspace with the actual
  * process list in hand, not guessed inside the kernel.
- */
-/*
- * A hook is needed that answers "who is asking" without deciding the return
- * value.  ftrace would be the natural choice, but this DDK header snapshot
- * defines neither CONFIG_DYNAMIC_FTRACE nor CONFIG_FUNCTION_TRACER, and without
- * them <linux/ftrace.h> only forward-declares struct ftrace_ops -- the observer
- * cannot be compiled there at all.  The four syscall wrappers are therefore
- * covered by plain kprobes, whose addresses userspace resolves from kallsyms
- * (the wrappers are not reachable by symbol name on arm64).  Only the entry is
- * probed and only during the boot window, then the probes are torn down.
  */
 #define MH_HAVE_FTRACE 1
 
@@ -500,7 +418,24 @@ static atomic_t g_ft_calls = ATOMIC_INIT(0);
 static atomic_t g_ft_matched = ATOMIC_INIT(0);
 static bool g_ft_filtered;
 static bool g_ft_armed;
-static struct kprobe g_ev_kp[4];
+
+KSU_INLINE_TRAMP_DEFINE(mh_ev_tramp_statx);
+KSU_INLINE_TRAMP_DEFINE(mh_ev_tramp_newfstatat);
+KSU_INLINE_TRAMP_DEFINE(mh_ev_tramp_statfs);
+KSU_INLINE_TRAMP_DEFINE(mh_ev_tramp_fstatfs);
+static const void *g_ev_tramp[4] = {
+    mh_ev_tramp_statx,
+    mh_ev_tramp_newfstatat,
+    mh_ev_tramp_statfs,
+    mh_ev_tramp_fstatfs,
+};
+static const char *const g_ev_tags[4] = {
+    "sys_statx",
+    "sys_newfstatat",
+    "sys_statfs",
+    "sys_fstatfs",
+};
+static struct ksu_inline_hook g_ev_hook[4];
 static bool g_ev_live[4];
 
 /*
@@ -515,18 +450,11 @@ static void mh_ev_reset(void)
     atomic_set(&g_ft_matched, 0);
 }
 
-static void mh_ft_hit(unsigned long ip)
+static void mh_ft_hit(u32 op)
 {
     u32 uid = (u32)current_fsuid().val;
     struct mh_ev_slot *s = &g_ev[(uid * 2654435761u) % MH_EV_MAX];
-    u32 op;
 
-    for (op = 0; op < 4; op++) {
-        if (g_ft_ip[op] == ip)
-            break;
-    }
-    if (op == 4)
-        return;
     atomic_set(&g_ft_matched, 1);
 
     /*
@@ -545,14 +473,59 @@ static void mh_ft_hit(unsigned long ip)
     atomic_inc(&s->count);
 }
 
-static int mh_ev_pre(struct kprobe *p, struct pt_regs *regs)
+typedef long (*mh_syswrap_fn)(const struct pt_regs *);
+
+static inline long __nocfi mh_call_syswrap(u32 op, const struct pt_regs *regs)
 {
-    (void)regs;
+    return ((mh_syswrap_fn)(unsigned long)g_ev_tramp[op])(regs);
+}
+
+static void mh_obs_hit(u32 op)
+{
     if (!atomic_read(&g_ev_on))
-        return 0;
+        return;
     atomic_inc(&g_ft_calls);
-    mh_ft_hit((unsigned long)p->addr);
-    return 0;
+    mh_ft_hit(op);
+}
+
+static long mh_obs_statx(const struct pt_regs *regs)
+{
+    mh_obs_hit(0);
+    return mh_call_syswrap(0, regs);
+}
+
+static long mh_obs_newfstatat(const struct pt_regs *regs)
+{
+    mh_obs_hit(1);
+    return mh_call_syswrap(1, regs);
+}
+
+static long mh_obs_statfs(const struct pt_regs *regs)
+{
+    mh_obs_hit(2);
+    return mh_call_syswrap(2, regs);
+}
+
+static long mh_obs_fstatfs(const struct pt_regs *regs)
+{
+    mh_obs_hit(3);
+    return mh_call_syswrap(3, regs);
+}
+
+static void *mh_obs_replace(u32 op)
+{
+    switch (op) {
+    case 0:
+        return (void *)mh_obs_statx;
+    case 1:
+        return (void *)mh_obs_newfstatat;
+    case 2:
+        return (void *)mh_obs_statfs;
+    case 3:
+        return (void *)mh_obs_fstatfs;
+    default:
+        return NULL;
+    }
 }
 
 static bool mh_ft_have_params(void)
@@ -562,18 +535,20 @@ static bool mh_ft_have_params(void)
 
 static void mh_ft_register(void)
 {
-    int i, armed = 0;
+    u32 i;
+    int armed = 0, rc;
 
     if (g_ft_armed)
         return;
     for (i = 0; i < 4; i++) {
-        memset(&g_ev_kp[i], 0, sizeof(g_ev_kp[i]));
-        if (!g_ft_ip[i])
+        void *replace = mh_obs_replace(i);
+
+        g_ev_live[i] = false;
+        if (!g_ft_ip[i] || !replace)
             continue;
-        g_ev_kp[i].pre_handler = mh_ev_pre;
-        g_ev_kp[i].addr = (kprobe_opcode_t *)g_ft_ip[i];
-        if (register_kprobe(&g_ev_kp[i]))
-            pr_debug("cannot probe syscall %d\n", i);
+        rc = ksu_inline_hook_install(&g_ev_hook[i], g_ft_ip[i], replace, g_ev_tramp[i], g_ev_tags[i]);
+        if (rc)
+            pr_debug("cannot hook syscall %u: %d\n", i, rc);
         else {
             g_ev_live[i] = true;
             armed++;
@@ -585,17 +560,17 @@ static void mh_ft_register(void)
     g_ft_armed = true;
 }
 
-/* Drops every entry probe once the boot window is over. */
+/* Drops every entry hook once the boot window is over. */
 static void mh_ft_unregister(void)
 {
-    int i;
+    u32 i;
 
     atomic_set(&g_ev_on, 0);
     if (!g_ft_armed)
         return;
     for (i = 0; i < 4; i++) {
         if (g_ev_live[i]) {
-            unregister_kprobe(&g_ev_kp[i]);
+            ksu_inline_hook_remove(&g_ev_hook[i], g_ev_tags[i]);
             g_ev_live[i] = false;
         }
     }
@@ -669,7 +644,7 @@ static u32 mh_events_dump(struct mh_upayload *pl, bool on)
     /*
 	 * Diagnostics for the module: bit0 armed, bit1 filter installed, bit2
 	 * addresses received, bit3 this call was the enabling one, bit4 at least
-	 * one callback matched an address, bit5 the ftrace API exists here.
+	 * one callback matched an address, bit5 the inline observer exists here.
 	 * reserved carries the number of callbacks entered, which separates
 	 * "never called" from "called with unexpected ip".
 	 */
@@ -677,36 +652,6 @@ static u32 mh_events_dump(struct mh_upayload *pl, bool on)
                    (on ? 8u : 0u) | (atomic_read(&g_ft_matched) ? 16u : 0u) | (MH_HAVE_FTRACE ? 32u : 0u);
     pl->hdr.reserved = (u32)atomic_read(&g_ft_calls);
     return n;
-}
-
-#else /* CONFIG_DYNAMIC_FTRACE not visible to this build */
-
-static u32 mh_events_dump(struct mh_upayload *pl, bool on)
-{
-    (void)on;
-    pl->hdr.mode = 0; /* observer not compiled in */
-    pl->hdr.reserved = 0;
-    return 0;
-}
-
-static void mh_ev_reset(void)
-{
-}
-
-static void mh_ft_unregister(void)
-{
-}
-
-static int mh_set_addrs(const mh_u64 *in, mh_u32 n)
-{
-    (void)in;
-    (void)n;
-    return -EOPNOTSUPP;
-}
-
-static bool mh_ft_have_params(void)
-{
-    return false;
 }
 
 #endif /* MH_HAVE_FTRACE */
@@ -1323,7 +1268,7 @@ static bool mh_staging_path(const char *s, size_t n)
 static bool mh_source_token(const char *s, size_t n)
 {
     static const char *const names[] = {
-        "APatch", "KSU", "KernelSU", "Magisk", "magisk", "magic_mount",
+        "APatch", "KSU", "KernelSU", "Magisk", "magisk", "magic_mount", "MagicMount",
     };
     unsigned int i;
 
@@ -1562,7 +1507,7 @@ static void mh_filter_lines(struct seq_file *m, size_t start, size_t end)
 }
 
 /* ------------------------------------------------------------------ */
-/* kretprobe handlers: seq_file views                                  */
+/* inline hooks: proc/debugfs views and module identity                 */
 /* ------------------------------------------------------------------ */
 
 /* Substring test for a fixed token, used by the kallsyms filter. */
@@ -1615,115 +1560,167 @@ static bool mh_is_self_tag(const char *s, size_t n)
     return false;
 }
 
-static int mh_seq_entry(struct kretprobe_instance *ri, struct pt_regs *regs, enum mh_kind kind)
+typedef int (*mh_show_mnt_fn)(struct seq_file *, struct vfsmount *);
+typedef int (*mh_show_fn)(struct seq_file *, void *);
+typedef int (*mh_readdir_fn)(struct file *, struct dir_context *);
+
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_mountinfo);
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_vfsmnt);
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_vfsstat);
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_statfs);
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_getattr);
+KSU_INLINE_TRAMP_DEFINE(mh_tramp_xattr);
+
+static struct ksu_inline_hook g_hook_mountinfo;
+static struct ksu_inline_hook g_hook_vfsmnt;
+static struct ksu_inline_hook g_hook_vfsstat;
+static struct ksu_inline_hook g_hook_statfs;
+static struct ksu_inline_hook g_hook_getattr;
+static struct ksu_inline_hook g_hook_xattr;
+
+static unsigned long g_addr_show_mountinfo;
+static unsigned long g_addr_show_vfsmnt;
+static unsigned long g_addr_show_vfsstat;
+static unsigned long g_addr_vfs_statfs;
+static unsigned long g_addr_vfs_getattr;
+static unsigned long g_addr_vfs_getxattr;
+
+static struct seq_operations *g_modules_op;
+static struct seq_operations *g_kallsyms_op;
+static struct seq_operations *g_kprobes_sops;
+static struct file_operations *g_kernfs_dir_fops;
+
+static mh_show_fn g_orig_modules_show;
+static mh_show_fn g_orig_kallsyms_show;
+static mh_show_fn g_orig_kprobes_show;
+static bool g_modules_slot_patched;
+static bool g_kallsyms_slot_patched;
+static bool g_kprobes_slot_patched;
+static bool g_dir_slot_patched;
+static mh_readdir_fn g_orig_readdir;
+static DEFINE_MUTEX(g_hook_mutex);
+
+static inline int __nocfi mh_call_show_mnt(const void *tramp, struct seq_file *m, struct vfsmount *mnt)
 {
-    struct mh_seq_inst *d = (struct mh_seq_inst *)ri->data;
-    struct seq_file *m = (struct seq_file *)MH_PARM1(regs);
+    return ((mh_show_mnt_fn)(unsigned long)tramp)(m, mnt);
+}
 
-    d->mnt = NULL;
+static inline int __nocfi mh_call_show(mh_show_fn fn, struct seq_file *m, void *p)
+{
+    return fn ? fn(m, p) : 0;
+}
 
-    /*
-	 * The module's own traces are never a mount decision: keep
-	 * /proc/kallsyms, /proc/modules, /sys/module and the kprobes list clean
-	 * for every reader in every mode, including root.
-	 */
-    if (kind == MH_K_KALLSYMS || kind == MH_K_KPROBES) {
-        if (!m || !m->buf)
-            return 1;
-        d->m = m;
-        d->start = m->count;
+static inline int __nocfi mh_call_readdir(struct file *file, struct dir_context *ctx)
+{
+    return g_orig_readdir ? g_orig_readdir(file, ctx) : 0;
+}
+
+static int mh_show_mountinfo_common(struct seq_file *m, struct vfsmount *mnt, enum mh_kind kind, const void *tramp)
+{
+    size_t start = (m && m->buf) ? m->count : 0;
+    bool hide = mh_hide_for_current();
+    int ret = mh_call_show_mnt(tramp, m, mnt);
+
+    if (hide && m && m->buf && m->count > start && m->count <= m->size &&
+        mh_line_hidden(kind, m->buf + start, m->count - start, mnt))
+        m->count = start;
+    return ret;
+}
+
+static int mh_show_mountinfo_wrap(struct seq_file *m, struct vfsmount *mnt)
+{
+    return mh_show_mountinfo_common(m, mnt, MH_K_MOUNTINFO, mh_tramp_mountinfo);
+}
+
+static int mh_show_vfsmnt_wrap(struct seq_file *m, struct vfsmount *mnt)
+{
+    return mh_show_mountinfo_common(m, mnt, MH_K_VFSMNT, mh_tramp_vfsmnt);
+}
+
+static int mh_show_vfsstat_wrap(struct seq_file *m, struct vfsmount *mnt)
+{
+    return mh_show_mountinfo_common(m, mnt, MH_K_VFSSTAT, mh_tramp_vfsstat);
+}
+
+static int mh_modules_show_wrap(struct seq_file *m, void *p)
+{
+    if (!m)
         return 0;
-    }
-
-    if (kind == MH_K_MODULES) {
-        if (!m || !m->buf)
-            return 1;
 #ifdef MODULE
-        /* m_show() is handed &module->list, not the module itself. */
-        if (!THIS_MODULE || (void *)MH_PARM2(regs) != (void *)&THIS_MODULE->list)
-            return 1;
-#else
-        /* Built-in kernels have no module entry for us to hide. */
-        return 1;
-#endif
-        d->m = m;
-        d->start = m->count;
+    /* m_show() is handed &module->list, not the module itself. */
+    if (THIS_MODULE && p == (void *)&THIS_MODULE->list)
         return 0;
+#endif
+    return mh_call_show(READ_ONCE(g_orig_modules_show), m, p);
+}
+
+static int mh_kallsyms_show_wrap(struct seq_file *m, void *p)
+{
+    size_t start = (m && m->buf) ? m->count : 0;
+    int ret = mh_call_show(READ_ONCE(g_orig_kallsyms_show), m, p);
+
+    if (m && m->buf && m->count > start && m->count <= m->size && mh_is_self_tag(m->buf + start, m->count - start))
+        m->count = start;
+    return ret;
+}
+
+static int mh_kprobes_show_wrap(struct seq_file *m, void *p)
+{
+    size_t start = (m && m->buf) ? m->count : 0;
+    int ret = mh_call_show(READ_ONCE(g_orig_kprobes_show), m, p);
+
+    if (m && m->buf && m->count > start && m->count <= m->size)
+        mh_filter_lines(m, start, m->count);
+    return ret;
+}
+
+static int mh_patch_ptr_slot(void *slot, void *replacement, void **orig_out, const char *tag)
+{
+    void *cur = NULL;
+    void *now = NULL;
+    int rc;
+
+    if (!slot || !replacement)
+        return -EINVAL;
+    if (copy_from_kernel_nofault(&cur, slot, sizeof(cur)) || !cur)
+        return -ENOENT;
+    rc = ksu_patch_text(slot, &replacement, sizeof(replacement), KSU_PATCH_TEXT_FLUSH_DCACHE);
+    if (rc) {
+        pr_debug("cannot patch %s slot: %d\n", tag, rc);
+        return rc;
     }
-
-    if (!mh_hide_for_current())
-        return 1;
-
-    /* MOUNTINFO/VFSMNT stay armed even with no records: the private
-	 * workspace is recognised by name and has to be hidden regardless. */
-
-    if (!m || !m->buf)
-        return 1;
-
-    d->m = m;
-    /* show_vfsmnt()/show_vfsstat(): second argument is the mount. */
-    if (kind == MH_K_VFSMNT || kind == MH_K_VFSSTAT)
-        d->mnt = (struct vfsmount *)MH_PARM2(regs);
-    d->start = m->count;
+    if (copy_from_kernel_nofault(&now, slot, sizeof(now)) || now != replacement) {
+        (void)ksu_patch_text(slot, &cur, sizeof(cur), KSU_PATCH_TEXT_FLUSH_DCACHE);
+        return -EIO;
+    }
+    if (orig_out)
+        *orig_out = cur;
     return 0;
 }
 
-static int mh_seq_ret(struct kretprobe_instance *ri, struct pt_regs *regs, enum mh_kind kind)
+static void mh_restore_ptr_slot(void *slot, void *expected, void *orig, const char *tag)
 {
-    struct mh_seq_inst *d = (struct mh_seq_inst *)ri->data;
-    struct seq_file *m = d->m;
-    size_t start, end;
+    void *now = NULL;
 
-    (void)regs;
-
-    if (!m || !m->buf)
-        return 0;
-
-    start = d->start;
-    end = m->count;
-    /* Overflow sets count to size+1; leave that error path alone. */
-    if (end <= start || end > m->size)
-        return 0;
-
-    switch (kind) {
-    case MH_K_MODULES:
-        /* Entry handler already proved this line is ours. */
-        m->count = start;
-        break;
-    case MH_K_MOUNTINFO:
-    case MH_K_VFSMNT:
-    case MH_K_VFSSTAT:
-        if (mh_line_hidden(kind, m->buf + start, end - start, d->mnt))
-            m->count = start;
-        break;
-    case MH_K_KPROBES:
-        mh_filter_lines(m, start, end);
-        break;
-    case MH_K_KALLSYMS:
-        if (mh_is_self_tag(m->buf + start, end - start))
-            m->count = start;
-        break;
-    default:
-        break;
+    if (!slot || !expected || !orig)
+        return;
+    if (copy_from_kernel_nofault(&now, slot, sizeof(now)) || now != expected) {
+        pr_debug("magic_hide: %s slot was replaced externally\n", tag);
+        return;
     }
-    return 0;
+    (void)ksu_patch_text(slot, &orig, sizeof(orig), KSU_PATCH_TEXT_FLUSH_DCACHE);
 }
 
 /* ------------------------------------------------------------------ */
-/* kretprobe handlers: /sys/module listing                             */
+/* inline hook: /sys/module listing                                    */
 /* ------------------------------------------------------------------ */
 
 /*
  * /sys/module is a kernfs directory, so the entry name is emitted through
- * dir_context->actor, not a seq_file buffer.  Swap the actor for the duration
- * of one readdir and drop the one name, forwarding everything else.
+ * dir_context->actor, not a seq_file buffer.  kernfs_dir_fops.iterate_shared
+ * is wrapped and the actor swapped for the duration of one readdir so the one
+ * name never reaches userspace.
  */
-struct mh_dir_inst {
-    struct dir_context *ctx;
-    filldir_t orig;
-    u32 slot;
-};
-
 #define MH_DIR_SLOTS 4
 
 static struct {
@@ -1774,70 +1771,56 @@ static MH_FILLDIR_RET mh_dir_actor(struct dir_context *ctx, const char *name, in
     return orig ? orig(ctx, name, namlen, off, ino, d_type) : 0;
 }
 
-static int mh_dir_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+static int mh_kernfs_readdir_wrap(struct file *file, struct dir_context *ctx)
 {
-    struct mh_dir_inst *d = (struct mh_dir_inst *)ri->data;
-    struct file *file = (struct file *)MH_PARM1(regs);
-    struct dir_context *ctx = (struct dir_context *)MH_PARM2(regs);
     struct dentry *dir;
+    filldir_t orig_actor;
     unsigned long flags;
-    unsigned int i;
+    unsigned int i, slot = MH_DIR_SLOTS;
+    int ret;
 
-    d->ctx = NULL;
     if (!file || !ctx || !ctx->actor || !file->f_path.mnt)
-        return 1;
+        return mh_call_readdir(file, ctx);
     dir = file->f_path.dentry;
     if (!dir || dir->d_name.len != 6 || memcmp(dir->d_name.name, "module", 6))
-        return 1;
+        return mh_call_readdir(file, ctx);
     /* Top-level "module" of the sysfs mount: /sys/module. */
     if (dir->d_parent != file->f_path.mnt->mnt_root &&
         (dir->d_parent->d_name.len != 3 || memcmp(dir->d_parent->d_name.name, "sys", 3)))
-        return 1;
+        return mh_call_readdir(file, ctx);
 
     spin_lock_irqsave(&g_dir_lock, flags);
     for (i = 0; i < MH_DIR_SLOTS; i++)
-        if (!g_dir_slots[i].used)
+        if (!g_dir_slots[i].used) {
+            slot = i;
             break;
-    if (i == MH_DIR_SLOTS) {
+        }
+    if (slot == MH_DIR_SLOTS) {
         spin_unlock_irqrestore(&g_dir_lock, flags);
-        return 1;
+        return mh_call_readdir(file, ctx);
     }
-    g_dir_slots[i].used = true;
-    g_dir_slots[i].ctx = ctx;
-    g_dir_slots[i].orig = ctx->actor;
+    orig_actor = ctx->actor;
+    g_dir_slots[slot].used = true;
+    g_dir_slots[slot].ctx = ctx;
+    g_dir_slots[slot].orig = orig_actor;
     spin_unlock_irqrestore(&g_dir_lock, flags);
 
-    WRITE_ONCE(g_dir_orig, ctx->actor);
-    d->ctx = ctx;
-    d->orig = ctx->actor;
-    d->slot = i;
+    WRITE_ONCE(g_dir_orig, orig_actor);
     WRITE_ONCE(ctx->actor, mh_dir_actor);
-    return 0;
-}
-
-static int mh_dir_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
-{
-    struct mh_dir_inst *d = (struct mh_dir_inst *)ri->data;
-    unsigned long flags;
-
-    (void)regs;
-    if (!d->ctx)
-        return 0;
-    if (READ_ONCE(d->ctx->actor) == mh_dir_actor)
-        WRITE_ONCE(d->ctx->actor, d->orig);
+    ret = mh_call_readdir(file, ctx);
+    if (READ_ONCE(ctx->actor) == mh_dir_actor)
+        WRITE_ONCE(ctx->actor, orig_actor);
 
     spin_lock_irqsave(&g_dir_lock, flags);
-    if (d->slot < MH_DIR_SLOTS) {
-        g_dir_slots[d->slot].used = false;
-        g_dir_slots[d->slot].ctx = NULL;
-        g_dir_slots[d->slot].orig = NULL;
-    }
+    g_dir_slots[slot].used = false;
+    g_dir_slots[slot].ctx = NULL;
+    g_dir_slots[slot].orig = NULL;
     spin_unlock_irqrestore(&g_dir_lock, flags);
-    return 0;
+    return ret;
 }
 
 /* ------------------------------------------------------------------ */
-/* kretprobe handlers: security.selinux spoofing                       */
+/* inline hooks: security.selinux spoofing                             */
 /* ------------------------------------------------------------------ */
 
 /*
@@ -1866,321 +1849,254 @@ static struct mh_anchor *mh_dentry_anchor(struct dentry *d)
     return NULL;
 }
 
-static int mh_xattr_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+static ssize_t mh_xattr_fix(ssize_t ret, struct dentry *dentry, const char *name, void *value, size_t size)
 {
-    struct mh_xattr_inst *d = (struct mh_xattr_inst *)ri->data;
-    struct dentry *dentry = MH_XATTR_DENTRY(regs);
-    const char *name = MH_XATTR_NAME(regs);
-
-    if (!READ_ONCE(g_nsid) || !dentry || !name)
-        return 1;
-    if (strcmp(name, "security.selinux"))
-        return 1;
-    if (!mh_sb_known(dentry->d_sb))
-        return 1;
-
-    d->value = MH_XATTR_VALUE(regs);
-    d->size = MH_XATTR_SIZE(regs);
-    d->dentry = dentry;
-    return 0;
-}
-
-static int mh_xattr_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
-{
-    struct mh_xattr_inst *d = (struct mh_xattr_inst *)ri->data;
     struct mh_anchor *a;
     const char *sid;
     size_t len;
 
-    if (regs_return_value(regs) < 0)
-        return 0;
+    if (ret < 0)
+        return ret;
+    if (!READ_ONCE(g_nsid) || !dentry || !name)
+        return ret;
+    if (strcmp(name, "security.selinux") || !mh_sb_known(dentry->d_sb))
+        return ret;
 
     rcu_read_lock();
-    a = mh_dentry_anchor(d->dentry);
+    a = mh_dentry_anchor(dentry);
     if (!a || a->sid >= READ_ONCE(g_nsid)) {
         rcu_read_unlock();
-        return 0;
+        return ret;
     }
     sid = READ_ONCE(g_sid[a->sid]);
     len = sid ? strlen(sid) : 0;
-    if (!len) {
-        rcu_read_unlock();
-        return 0;
-    }
-    /* size == 0 asks only for the length every getxattr() caller starts with */
-    if (!d->value || !d->size) {
-        MH_SET_RET(regs, len);
-    } else if (len <= d->size) {
-        memcpy(d->value, sid, len);
-        MH_SET_RET(regs, len);
-    } else {
-        MH_SET_RET(regs, -ERANGE);
+    if (len) {
+        /* size == 0 asks only for the length every getxattr() caller starts with */
+        if (!value || !size) {
+            ret = (ssize_t)len;
+        } else if (len <= size) {
+            memcpy(value, sid, len);
+            ret = (ssize_t)len;
+        } else {
+            ret = -ERANGE;
+        }
     }
     rcu_read_unlock();
-    return 0;
+    return ret;
 }
 
-/* ------------------------------------------------------------------ */
-/* kretprobe handlers: hot vfs_statfs / vfs_getattr                    */
-/* ------------------------------------------------------------------ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+typedef ssize_t (*mh_xattr_fn)(void *, struct dentry *, const char *, void *, size_t);
 
-static int mh_hot_entry(struct kretprobe_instance *ri, struct pt_regs *regs, enum mh_kind kind)
+static inline ssize_t __nocfi mh_call_xattr(void *idmap, struct dentry *dentry, const char *name, void *value,
+                                            size_t size)
 {
-    struct mh_hot_inst *d = (struct mh_hot_inst *)ri->data;
-    const struct path *path = (const struct path *)MH_PARM1(regs);
-    void *out = (void *)MH_PARM2(regs);
-    struct mh_anchor *a;
-    u32 need = kind == MH_K_STATFS ? (MH_REC_F_TYPE | MH_REC_F_MFLAGS | MH_REC_F_STAT) :
-                                     (MH_REC_F_DEV | MH_REC_F_INO | MH_REC_F_DSIZE);
+    return ((mh_xattr_fn)(unsigned long)mh_tramp_xattr)(idmap, dentry, name, value, size);
+}
 
-    /*
-	 * Fast path: nothing published.  Returning 1 skips the return trampoline
-	 * entirely.
-	 */
-    if (kind == MH_K_STATFS) {
-        if (!atomic_read(&g_hot_type) && !atomic_read(&g_hot_mflags) && !atomic_read(&g_hot_stat))
-            return 1;
-    } else if (!atomic_read(&g_hot_dev)) {
-        return 1;
-    }
-    if (!path || !path->mnt || !out)
-        return 1;
+static ssize_t mh_vfs_getxattr_wrap(void *idmap, struct dentry *dentry, const char *name, void *value, size_t size)
+{
+    ssize_t ret = mh_call_xattr(idmap, dentry, name, value, size);
+
+    return mh_xattr_fix(ret, dentry, name, value, size);
+}
+#else
+typedef ssize_t (*mh_xattr_fn)(struct dentry *, const char *, void *, size_t);
+
+static inline ssize_t __nocfi mh_call_xattr(struct dentry *dentry, const char *name, void *value, size_t size)
+{
+    return ((mh_xattr_fn)(unsigned long)mh_tramp_xattr)(dentry, name, value, size);
+}
+
+static ssize_t mh_vfs_getxattr_wrap(struct dentry *dentry, const char *name, void *value, size_t size)
+{
+    ssize_t ret = mh_call_xattr(dentry, name, value, size);
+
+    return mh_xattr_fix(ret, dentry, name, value, size);
+}
+#endif
+
+/* ------------------------------------------------------------------ */
+/* inline hooks: hot vfs_statfs / vfs_getattr                          */
+/* ------------------------------------------------------------------ */
+
+static void mh_fix_statfs(const struct path *path, struct kstatfs *buf)
+{
+    const u32 need = MH_REC_F_TYPE | MH_REC_F_MFLAGS | MH_REC_F_STAT;
+    struct mh_anchor *a;
+    u32 flags;
+
+    if (!atomic_read(&g_hot_type) && !atomic_read(&g_hot_mflags) && !atomic_read(&g_hot_stat))
+        return;
+    if (!path || !path->mnt || !buf)
+        return;
 
     rcu_read_lock();
     a = mh_hot_lookup(path->mnt);
     if (!a || !(a->flags & need)) {
         rcu_read_unlock();
-        return 1;
+        return;
     }
-
-    /*
-	 * The policy check sits after the anchor lookup on purpose.  Every
-	 * stat()/statfs() in the system reaches this handler, while only the
-	 * ones that resolved an anchor need the caller's uid decision; the
-	 * lookup itself is a couple of hash probes with no policy work.
-	 */
     if (!mh_hide_for_current()) {
         rcu_read_unlock();
-        return 1;
+        return;
     }
-
-    {
-        u32 flags = a->flags & need;
-
-        mh_hit_record(a->id);
-
-        /* This caller asked to keep the native view of this one mount. */
-        if (mh_anchor_exempt(a->id)) {
-            rcu_read_unlock();
-            return 1;
-        }
-
-        /*
-		 * st_dev describes a filesystem and is valid for every path in
-		 * the mount.  st_ino/size/blocks/nlink describe one inode, so
-		 * they may only be applied to the mount root itself: a native
-		 * entry inside a skeleton shares mnt_root with the replaced
-		 * directory and would otherwise inherit its inode.
-		 */
-        if (kind != MH_K_STATFS && path->dentry != path->mnt->mnt_root)
-            flags &= ~(MH_REC_F_INO | MH_REC_F_DSIZE);
-        d->out = out;
-        d->flags = flags;
-        d->dev = a->dev;
-        d->f_type = a->f_type;
-        d->m_flags = a->m_flags;
-        d->st = a->st;
-        d->ks = a->ks;
+    flags = a->flags & need;
+    mh_hit_record(a->id);
+    /* This caller asked to keep the native view of this one mount. */
+    if (mh_anchor_exempt(a->id)) {
+        rcu_read_unlock();
+        return;
+    }
+    if (flags & MH_REC_F_TYPE)
+        buf->f_type = (long)a->f_type;
+    if (flags & MH_REC_F_MFLAGS)
+        buf->f_flags = (long)a->m_flags;
+    /*
+	 * Full block accounting: without these a skeleton tmpfs still
+	 * reports its 64 MB size while the stock partition it hides
+	 * reports gigabytes, which is an easy statfs() fingerprint.
+	 */
+    if (flags & MH_REC_F_STAT) {
+        buf->f_bsize = (long)a->st.f_bsize;
+        buf->f_blocks = (size_t)a->st.f_blocks;
+        buf->f_bfree = (size_t)a->st.f_bfree;
+        buf->f_bavail = (size_t)a->st.f_bavail;
+        buf->f_files = (size_t)a->st.f_files;
+        buf->f_ffree = (size_t)a->st.f_ffree;
+        buf->f_namelen = (long)a->st.f_namelen;
+        buf->f_frsize = (long)a->st.f_frsize;
+        buf->f_fsid.val[0] = (int)(a->st.f_fsid & 0xffffffffu);
+        buf->f_fsid.val[1] = (int)((a->st.f_fsid >> 32) & 0xffffffffu);
     }
     rcu_read_unlock();
-    return 0;
 }
 
-static int mh_hot_ret(struct kretprobe_instance *ri, struct pt_regs *regs, enum mh_kind kind)
+static void mh_fix_getattr(const struct path *path, struct kstat *ks)
 {
-    struct mh_hot_inst *d = (struct mh_hot_inst *)ri->data;
+    const u32 need = MH_REC_F_DEV | MH_REC_F_INO | MH_REC_F_DSIZE;
+    struct mh_anchor *a;
+    u32 flags;
 
-    if (regs_return_value(regs))
-        return 0;
+    if (!atomic_read(&g_hot_dev) || !path || !path->mnt || !ks)
+        return;
 
-    if (kind == MH_K_STATFS) {
-        struct kstatfs *buf = (struct kstatfs *)d->out;
-
-        if (d->flags & MH_REC_F_TYPE)
-            buf->f_type = (long)d->f_type;
-        if (d->flags & MH_REC_F_MFLAGS)
-            buf->f_flags = (long)d->m_flags;
-        /*
-		 * Full block accounting: without these a skeleton tmpfs still
-		 * reports its 64 MB size while the stock partition it hides
-		 * reports gigabytes, which is an easy statfs() fingerprint.
-		 */
-        if (d->flags & MH_REC_F_STAT) {
-            buf->f_bsize = (long)d->st.f_bsize;
-            buf->f_blocks = (size_t)d->st.f_blocks;
-            buf->f_bfree = (size_t)d->st.f_bfree;
-            buf->f_bavail = (size_t)d->st.f_bavail;
-            buf->f_files = (size_t)d->st.f_files;
-            buf->f_ffree = (size_t)d->st.f_ffree;
-            buf->f_namelen = (long)d->st.f_namelen;
-            buf->f_frsize = (long)d->st.f_frsize;
-            buf->f_fsid.val[0] = (int)(d->st.f_fsid & 0xffffffffu);
-            buf->f_fsid.val[1] = (int)((d->st.f_fsid >> 32) & 0xffffffffu);
-        }
-    } else {
-        struct kstat *ks = (struct kstat *)d->out;
-
-        if (d->flags & MH_REC_F_DEV)
-            ks->dev = d->dev;
-        /*
-		 * f2fs stores the inode number as the inode block address, so a
-		 * bind-mounted module file reports a value from a completely
-		 * different range than its ext4/EROFS siblings.  Same for a
-		 * skeleton directory's size/blocks, which a stock directory
-		 * reports as one 4 KiB block.
-		 */
-        if (d->flags & MH_REC_F_INO)
-            ks->ino = d->ks.ino;
-        if (d->flags & MH_REC_F_DSIZE) {
-            ks->size = d->ks.size;
-            ks->blocks = d->ks.blocks;
-            ks->nlink = d->ks.nlink;
-        }
+    rcu_read_lock();
+    a = mh_hot_lookup(path->mnt);
+    if (!a || !(a->flags & need)) {
+        rcu_read_unlock();
+        return;
     }
-    return 0;
+    if (!mh_hide_for_current()) {
+        rcu_read_unlock();
+        return;
+    }
+    flags = a->flags & need;
+    mh_hit_record(a->id);
+    if (mh_anchor_exempt(a->id)) {
+        rcu_read_unlock();
+        return;
+    }
+    /*
+	 * st_dev describes a filesystem and is valid for every path in
+	 * the mount.  st_ino/size/blocks/nlink describe one inode, so
+	 * they may only be applied to the mount root itself: a native
+	 * entry inside a skeleton shares mnt_root with the replaced
+	 * directory and would otherwise inherit its inode.
+	 */
+    if (path->dentry != path->mnt->mnt_root)
+        flags &= ~(MH_REC_F_INO | MH_REC_F_DSIZE);
+    if (flags & MH_REC_F_DEV)
+        ks->dev = a->dev;
+    /*
+	 * f2fs stores the inode number as the inode block address, so a
+	 * bind-mounted module file reports a value from a completely
+	 * different range than its ext4/EROFS siblings.  Same for a
+	 * skeleton directory's size/blocks, which a stock directory
+	 * reports as one 4 KiB block.
+	 */
+    if (flags & MH_REC_F_INO)
+        ks->ino = a->ks.ino;
+    if (flags & MH_REC_F_DSIZE) {
+        ks->size = a->ks.size;
+        ks->blocks = a->ks.blocks;
+        ks->nlink = a->ks.nlink;
+    }
+    rcu_read_unlock();
 }
 
-#define MH_SEQ_FNS(tag, kind)                                                                                          \
-    static int tag##_entry(struct kretprobe_instance *ri, struct pt_regs *regs)                                        \
-    {                                                                                                                  \
-        return mh_seq_entry(ri, regs, kind);                                                                           \
-    }                                                                                                                  \
-    static int tag##_ret(struct kretprobe_instance *ri, struct pt_regs *regs)                                          \
-    {                                                                                                                  \
-        return mh_seq_ret(ri, regs, kind);                                                                             \
-    }
+typedef int (*mh_statfs_fn)(const struct path *, struct kstatfs *);
+typedef int (*mh_getattr_fn)(const struct path *, struct kstat *, u32, unsigned int);
 
-#define MH_HOT_FNS(tag, kind)                                                                                          \
-    static int tag##_entry(struct kretprobe_instance *ri, struct pt_regs *regs)                                        \
-    {                                                                                                                  \
-        return mh_hot_entry(ri, regs, kind);                                                                           \
-    }                                                                                                                  \
-    static int tag##_ret(struct kretprobe_instance *ri, struct pt_regs *regs)                                          \
-    {                                                                                                                  \
-        return mh_hot_ret(ri, regs, kind);                                                                             \
-    }
+static inline int __nocfi mh_call_statfs(const struct path *path, struct kstatfs *buf)
+{
+    return ((mh_statfs_fn)(unsigned long)mh_tramp_statfs)(path, buf);
+}
 
-MH_SEQ_FNS(mh_mountinfo, MH_K_MOUNTINFO)
-MH_SEQ_FNS(mh_vfsmnt, MH_K_VFSMNT)
-MH_SEQ_FNS(mh_vfsstat, MH_K_VFSSTAT)
-MH_SEQ_FNS(mh_modules, MH_K_MODULES)
-MH_SEQ_FNS(mh_kprobes, MH_K_KPROBES)
-MH_SEQ_FNS(mh_kallsyms, MH_K_KALLSYMS)
-MH_HOT_FNS(mh_statfs, MH_K_STATFS)
-MH_HOT_FNS(mh_getattr, MH_K_GETATTR)
+static int mh_vfs_statfs_wrap(const struct path *path, struct kstatfs *buf)
+{
+    int ret = mh_call_statfs(path, buf);
 
-// clang-format off
-#define MH_SEQ_RP(sym, tag)                                                                                            \
-    {                                                                                                                  \
-        .kp = { .symbol_name = sym }, .entry_handler = tag##_entry, .handler = tag##_ret,                              \
-        .data_size = sizeof(struct mh_seq_inst), .maxactive = 32,                                                      \
-    }
+    if (!ret)
+        mh_fix_statfs(path, buf);
+    return ret;
+}
 
-#define MH_HOT_RP(sym, tag, maxact)                                                                                    \
-    {                                                                                                                  \
-        .kp = { .symbol_name = sym }, .entry_handler = tag##_entry, .handler = tag##_ret,                              \
-        .data_size = sizeof(struct mh_hot_inst), .maxactive = maxact,                                                  \
-    }
-// clang-format on
+static inline int __nocfi mh_call_getattr(const struct path *path, struct kstat *stat, u32 request_mask,
+                                          unsigned int flags)
+{
+    return ((mh_getattr_fn)(unsigned long)mh_tramp_getattr)(path, stat, request_mask, flags);
+}
 
-static struct kretprobe g_rp_mountinfo = MH_SEQ_RP("show_mountinfo", mh_mountinfo);
-static struct kretprobe g_rp_vfsmnt = MH_SEQ_RP("show_vfsmnt", mh_vfsmnt);
-static struct kretprobe g_rp_vfsstat = MH_SEQ_RP("show_vfsstat", mh_vfsstat);
-static struct kretprobe g_rp_modules = MH_SEQ_RP("m_show", mh_modules);
-static struct kretprobe g_rp_kprobes = MH_SEQ_RP("show_kprobe_addr", mh_kprobes);
-static struct kretprobe g_rp_kallsyms = MH_SEQ_RP("s_show", mh_kallsyms);
+static int mh_vfs_getattr_wrap(const struct path *path, struct kstat *stat, u32 request_mask, unsigned int flags)
+{
+    int ret = mh_call_getattr(path, stat, request_mask, flags);
 
-/* Optional: hides /sys/module's entry for this module. */
-static struct kretprobe g_rp_readdir = {
-    .kp = { .symbol_name = "kernfs_fop_readdir" },
-    .entry_handler = mh_dir_entry,
-    .handler = mh_dir_ret,
-    .data_size = sizeof(struct mh_dir_inst),
-    .maxactive = 8,
-};
-
-/*
- * vfs_getattr() is on the hottest path in the system; give it a larger
- * instance pool so nested/parallel calls do not silently lose the rewrite,
- * while the entry handler keeps the miss path allocation-free.  The same
- * applies to vfs_statfs(): a package scan has many threads in it at once.
- */
-static struct kretprobe g_rp_statfs = MH_HOT_RP("vfs_statfs", mh_statfs, 64);
-static struct kretprobe g_rp_getattr = MH_HOT_RP("vfs_getattr", mh_getattr, 256);
-
-static struct kretprobe g_rp_xattr = {
-    .kp = { .symbol_name = "vfs_getxattr" },
-    .entry_handler = mh_xattr_entry,
-    .handler = mh_xattr_ret,
-    .data_size = sizeof(struct mh_xattr_inst),
-    .maxactive = 128,
-};
-
-static bool g_reg_mountinfo;
-static bool g_reg_vfsmnt;
-static bool g_reg_vfsstat;
-static bool g_reg_modules;
-static bool g_reg_kprobes;
-static bool g_reg_kallsyms;
-static bool g_reg_readdir;
-static bool g_reg_statfs;
-static bool g_reg_getattr;
-static bool g_reg_xattr;
+    if (!ret)
+        mh_fix_getattr(path, stat);
+    return ret;
+}
 
 static void mh_hot_unregister(void)
 {
-    if (g_reg_xattr) {
-        unregister_kretprobe(&g_rp_xattr);
-        g_reg_xattr = false;
-    }
-    if (g_reg_statfs) {
-        unregister_kretprobe(&g_rp_statfs);
-        g_reg_statfs = false;
-    }
-    if (g_reg_getattr) {
-        unregister_kretprobe(&g_rp_getattr);
-        g_reg_getattr = false;
-    }
+    mutex_lock(&g_hook_mutex);
+    if (g_hook_xattr.active)
+        ksu_inline_hook_remove(&g_hook_xattr, "vfs_getxattr");
+    if (g_hook_getattr.active)
+        ksu_inline_hook_remove(&g_hook_getattr, "vfs_getattr");
+    if (g_hook_statfs.active)
+        ksu_inline_hook_remove(&g_hook_statfs, "vfs_statfs");
+    mutex_unlock(&g_hook_mutex);
 }
 
 static void mh_hot_register(void)
 {
-    int ret;
+    int rc;
 
     if (READ_ONCE(g_mode) == MH_MODE_OFF)
         return;
 
-    if (!g_reg_statfs && (atomic_read(&g_hot_type) || atomic_read(&g_hot_mflags) || atomic_read(&g_hot_stat))) {
-        ret = register_kretprobe(&g_rp_statfs);
-        if (ret)
-            pr_debug("cannot probe vfs_statfs: %d\n", ret);
-        else
-            g_reg_statfs = true;
+    mutex_lock(&g_hook_mutex);
+    if (!g_hook_statfs.active && g_addr_vfs_statfs &&
+        (atomic_read(&g_hot_type) || atomic_read(&g_hot_mflags) || atomic_read(&g_hot_stat))) {
+        rc = ksu_inline_hook_install(&g_hook_statfs, g_addr_vfs_statfs, (void *)mh_vfs_statfs_wrap, mh_tramp_statfs,
+                                     "vfs_statfs");
+        if (rc)
+            pr_debug("cannot hook vfs_statfs: %d\n", rc);
     }
-    if (!g_reg_getattr && atomic_read(&g_hot_dev)) {
-        ret = register_kretprobe(&g_rp_getattr);
-        if (ret)
-            pr_debug("cannot probe vfs_getattr: %d\n", ret);
-        else
-            g_reg_getattr = true;
+    if (!g_hook_getattr.active && g_addr_vfs_getattr && atomic_read(&g_hot_dev)) {
+        rc = ksu_inline_hook_install(&g_hook_getattr, g_addr_vfs_getattr, (void *)mh_vfs_getattr_wrap, mh_tramp_getattr,
+                                     "vfs_getattr");
+        if (rc)
+            pr_debug("cannot hook vfs_getattr: %d\n", rc);
     }
-    if (!g_reg_xattr && READ_ONCE(g_nsid) && atomic_read(&g_hot_count)) {
-        ret = register_kretprobe(&g_rp_xattr);
-        if (ret)
-            pr_debug("cannot probe vfs_getxattr: %d\n", ret);
-        else
-            g_reg_xattr = true;
+    if (!g_hook_xattr.active && g_addr_vfs_getxattr && READ_ONCE(g_nsid) && atomic_read(&g_hot_count)) {
+        rc = ksu_inline_hook_install(&g_hook_xattr, g_addr_vfs_getxattr, (void *)mh_vfs_getxattr_wrap, mh_tramp_xattr,
+                                     "vfs_getxattr");
+        if (rc)
+            pr_debug("cannot hook vfs_getxattr: %d\n", rc);
     }
+    mutex_unlock(&g_hook_mutex);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2366,16 +2282,101 @@ static bool g_key_registered;
 /* module setup                                                        */
 /* ------------------------------------------------------------------ */
 
-static int mh_seq_probe_register(struct kretprobe *rp, bool *registered, const char *what)
+static int mh_resolve_symbols(void)
 {
-    int ret = register_kretprobe(rp);
+    static const char *const names[] = {
+        "show_mountinfo", "show_vfsmnt", "show_vfsstat", "vfs_statfs",   "vfs_getattr",
+        "vfs_getxattr",   "modules_op",  "kallsyms_op",  "kprobes_sops", "kernfs_dir_fops",
+    };
+    unsigned long addrs[ARRAY_SIZE(names)] = { 0 };
+    int found;
 
-    if (ret) {
-        pr_err("cannot probe %s: %d\n", what, ret);
-        return ret;
+    found = ksu_lookup_kernel_symbols(names, addrs, (u32)ARRAY_SIZE(names));
+    if (found < 0)
+        return found;
+
+    g_addr_show_mountinfo = addrs[0];
+    g_addr_show_vfsmnt = addrs[1];
+    g_addr_show_vfsstat = addrs[2];
+    g_addr_vfs_statfs = addrs[3];
+    g_addr_vfs_getattr = addrs[4];
+    g_addr_vfs_getxattr = addrs[5];
+    g_modules_op = (struct seq_operations *)addrs[6];
+    g_kallsyms_op = (struct seq_operations *)addrs[7];
+    g_kprobes_sops = (struct seq_operations *)addrs[8];
+    g_kernfs_dir_fops = (struct file_operations *)addrs[9];
+    return found;
+}
+
+static int mh_install_core_hooks(void)
+{
+    void *orig = NULL;
+    int installed = 0;
+    int rc;
+
+    if (g_addr_show_mountinfo) {
+        rc = ksu_inline_hook_install(&g_hook_mountinfo, g_addr_show_mountinfo, (void *)mh_show_mountinfo_wrap,
+                                     mh_tramp_mountinfo, "show_mountinfo");
+        if (!rc)
+            installed++;
+        else
+            pr_debug("cannot hook show_mountinfo: %d\n", rc);
     }
-    *registered = true;
-    return 0;
+    if (g_addr_show_vfsmnt) {
+        rc = ksu_inline_hook_install(&g_hook_vfsmnt, g_addr_show_vfsmnt, (void *)mh_show_vfsmnt_wrap, mh_tramp_vfsmnt,
+                                     "show_vfsmnt");
+        if (!rc)
+            installed++;
+        else
+            pr_debug("cannot hook show_vfsmnt: %d\n", rc);
+    }
+    if (g_addr_show_vfsstat) {
+        rc = ksu_inline_hook_install(&g_hook_vfsstat, g_addr_show_vfsstat, (void *)mh_show_vfsstat_wrap,
+                                     mh_tramp_vfsstat, "show_vfsstat");
+        if (!rc)
+            installed++;
+        else
+            pr_debug("cannot hook show_vfsstat: %d\n", rc);
+    }
+
+    if (g_modules_op) {
+        orig = NULL;
+        rc = mh_patch_ptr_slot((void *)&g_modules_op->show, (void *)mh_modules_show_wrap, &orig, "modules_op.show");
+        if (!rc) {
+            g_orig_modules_show = (mh_show_fn)orig;
+            g_modules_slot_patched = true;
+            installed++;
+        }
+    }
+    if (g_kallsyms_op) {
+        orig = NULL;
+        rc = mh_patch_ptr_slot((void *)&g_kallsyms_op->show, (void *)mh_kallsyms_show_wrap, &orig, "kallsyms_op.show");
+        if (!rc) {
+            g_orig_kallsyms_show = (mh_show_fn)orig;
+            g_kallsyms_slot_patched = true;
+            installed++;
+        }
+    }
+    if (g_kprobes_sops) {
+        orig = NULL;
+        rc = mh_patch_ptr_slot((void *)&g_kprobes_sops->show, (void *)mh_kprobes_show_wrap, &orig, "kprobes_sops.show");
+        if (!rc) {
+            g_orig_kprobes_show = (mh_show_fn)orig;
+            g_kprobes_slot_patched = true;
+            installed++;
+        }
+    }
+    if (g_kernfs_dir_fops) {
+        orig = NULL;
+        rc = mh_patch_ptr_slot((void *)&g_kernfs_dir_fops->iterate_shared, (void *)mh_kernfs_readdir_wrap, &orig,
+                               "kernfs_dir_fops.iterate_shared");
+        if (!rc) {
+            g_orig_readdir = (mh_readdir_fn)orig;
+            g_dir_slot_patched = true;
+            installed++;
+        }
+    }
+    return installed;
 }
 
 void ksu_magic_hide_init(void)
@@ -2394,31 +2395,10 @@ void ksu_magic_hide_init(void)
         g_key_registered = true;
 #endif
 
-    mh_seq_probe_register(&g_rp_mountinfo, &g_reg_mountinfo, "show_mountinfo");
-    mh_seq_probe_register(&g_rp_vfsmnt, &g_reg_vfsmnt, "show_vfsmnt");
-    mh_seq_probe_register(&g_rp_vfsstat, &g_reg_vfsstat, "show_vfsstat");
-    mh_seq_probe_register(&g_rp_modules, &g_reg_modules, "m_show");
-    mh_seq_probe_register(&g_rp_kprobes, &g_reg_kprobes, "show_kprobe_addr");
-    /*
-	 * Cosmetic: drops this module's own names from /proc/kallsyms.  A
-	 * kernel built without CONFIG_KALLSYMS has no s_show, and that is not
-	 * a reason to refuse to load.
-	 */
-    if (register_kretprobe(&g_rp_kallsyms))
-        pr_debug("cannot probe s_show\n");
-    else
-        g_reg_kallsyms = true;
-    /*
-	 * Same idea for /sys/module: a kernel whose kernfs readdir entry point
-	 * is not named `kernfs_fop_readdir` simply keeps the sysfs directory
-	 * visible.  Unconditional, like the /proc/modules and kallsyms hooks.
-	 */
-    if (register_kretprobe(&g_rp_readdir))
-        pr_debug("cannot probe kernfs_fop_readdir\n");
-    else
-        g_reg_readdir = true;
+    if (mh_resolve_symbols() <= 0)
+        pr_warn("symbol lookup failed, some hooks may be unavailable\n");
 
-    if (!g_reg_mountinfo && !g_reg_vfsmnt && !g_reg_vfsstat && !g_reg_modules && !g_reg_kprobes) {
+    if (!mh_install_core_hooks()) {
 #if IS_ENABLED(CONFIG_KEYS)
         if (g_key_registered)
             unregister_key_type(&mh_key_type);
@@ -2427,9 +2407,10 @@ void ksu_magic_hide_init(void)
         return;
     }
     pr_info(
-        "loaded: mountinfo=%d vfsmnt=%d vfsstat=%d modules=%d kprobes=%d kallsyms=%d readdir=%d mode=%d ftrace=%d params=%d\n",
-        g_reg_mountinfo, g_reg_vfsmnt, g_reg_vfsstat, g_reg_modules, g_reg_kprobes, g_reg_kallsyms, g_reg_readdir,
-        (int)g_mode, MH_HAVE_FTRACE, mh_ft_have_params());
+        "loaded: mountinfo=%d vfsmnt=%d vfsstat=%d modules=%d kprobes=%d kallsyms=%d readdir=%d mode=%d observer=%d params=%d\n",
+        g_hook_mountinfo.active, g_hook_vfsmnt.active, g_hook_vfsstat.active, g_modules_slot_patched,
+        g_kprobes_slot_patched, g_kallsyms_slot_patched, g_dir_slot_patched, (int)g_mode, MH_HAVE_FTRACE,
+        mh_ft_have_params());
 }
 
 void ksu_magic_hide_exit(void)
@@ -2443,19 +2424,30 @@ void ksu_magic_hide_exit(void)
     mh_hot_unregister();
     mh_records_reset();
 
-    /* The probe on its own show function goes last. */
-    if (g_reg_kprobes)
-        unregister_kretprobe(&g_rp_kprobes);
-    if (g_reg_kallsyms)
-        unregister_kretprobe(&g_rp_kallsyms);
-    if (g_reg_readdir)
-        unregister_kretprobe(&g_rp_readdir);
-    if (g_reg_modules)
-        unregister_kretprobe(&g_rp_modules);
-    if (g_reg_mountinfo)
-        unregister_kretprobe(&g_rp_mountinfo);
-    if (g_reg_vfsmnt)
-        unregister_kretprobe(&g_rp_vfsmnt);
-    if (g_reg_vfsstat)
-        unregister_kretprobe(&g_rp_vfsstat);
+    if (g_dir_slot_patched && g_kernfs_dir_fops) {
+        mh_restore_ptr_slot((void *)&g_kernfs_dir_fops->iterate_shared, (void *)mh_kernfs_readdir_wrap,
+                            (void *)g_orig_readdir, "kernfs_dir_fops.iterate_shared");
+        g_dir_slot_patched = false;
+    }
+    if (g_kprobes_slot_patched && g_kprobes_sops) {
+        mh_restore_ptr_slot((void *)&g_kprobes_sops->show, (void *)mh_kprobes_show_wrap, (void *)g_orig_kprobes_show,
+                            "kprobes_sops.show");
+        g_kprobes_slot_patched = false;
+    }
+    if (g_kallsyms_slot_patched && g_kallsyms_op) {
+        mh_restore_ptr_slot((void *)&g_kallsyms_op->show, (void *)mh_kallsyms_show_wrap, (void *)g_orig_kallsyms_show,
+                            "kallsyms_op.show");
+        g_kallsyms_slot_patched = false;
+    }
+    if (g_modules_slot_patched && g_modules_op) {
+        mh_restore_ptr_slot((void *)&g_modules_op->show, (void *)mh_modules_show_wrap, (void *)g_orig_modules_show,
+                            "modules_op.show");
+        g_modules_slot_patched = false;
+    }
+    if (g_hook_vfsstat.active)
+        ksu_inline_hook_remove(&g_hook_vfsstat, "show_vfsstat");
+    if (g_hook_vfsmnt.active)
+        ksu_inline_hook_remove(&g_hook_vfsmnt, "show_vfsmnt");
+    if (g_hook_mountinfo.active)
+        ksu_inline_hook_remove(&g_hook_mountinfo, "show_mountinfo");
 }

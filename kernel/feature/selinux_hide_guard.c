@@ -20,7 +20,6 @@
 #include <linux/fs.h>
 #include <linux/init.h>
 #include <linux/kernel.h>
-#include <linux/kprobes.h>
 #include <linux/limits.h>
 #include <linux/mutex.h>
 #include <linux/pid.h>
@@ -34,6 +33,7 @@
 
 #include "klog.h" // IWYU pragma: keep
 #include "feature/selinux_hide.h"
+#include "hook/inline_hook.h"
 #include "hook/lsm_hook.h"
 #include "hook/patch_memory.h"
 #include "infra/symbol_resolver.h"
@@ -394,7 +394,7 @@ static int __nocfi guard_getprocattr(struct task_struct *p, char *name, char **v
 
 /* ---------- Zygote / task I/O accounting hiding ---------- */
 
-#if defined(CONFIG_KPROBES) && (defined(__aarch64__) || defined(__x86_64__))
+#if defined(__aarch64__) || defined(__x86_64__)
 
 static const char guard_zero_io[] =
     "rchar: 0\nwchar: 0\nsyscr: 0\nsyscw: 0\nread_bytes: 0\nwrite_bytes: 0\ncancelled_write_bytes: 0\n";
@@ -410,78 +410,78 @@ static void guard_scrub_io(struct seq_file *m)
     m->count = len;
 }
 
-static int guard_io_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
-{
-    struct seq_file *m = NULL;
+typedef int (*guard_io_fn)(struct seq_file *, struct pid_namespace *, struct pid *, struct task_struct *);
 
-    if (guard_reader_filtered())
-        m = (struct seq_file *)regs_get_kernel_argument(regs, 0);
-    *(struct seq_file **)ri->data = m;
-    return 0;
+KSU_INLINE_TRAMP_DEFINE(guard_io_tgid_tramp);
+KSU_INLINE_TRAMP_DEFINE(guard_io_tid_tramp);
+
+static struct ksu_inline_hook guard_io_tgid_hook;
+static struct ksu_inline_hook guard_io_tid_hook;
+static unsigned long guard_addr_io_tgid;
+static unsigned long guard_addr_io_tid;
+
+static inline int __nocfi guard_call_io(const void *tramp, struct seq_file *m, struct pid_namespace *ns,
+                                        struct pid *pid, struct task_struct *task)
+{
+    return ((guard_io_fn)(unsigned long)tramp)(m, ns, pid, task);
 }
 
-static int guard_io_ret(struct kretprobe_instance *ri, struct pt_regs *regs)
+static int guard_io_run(const void *tramp, struct seq_file *m, struct pid_namespace *ns, struct pid *pid,
+                        struct task_struct *task)
 {
-    struct seq_file *m = *(struct seq_file **)ri->data;
+    bool filtered = guard_reader_filtered();
+    int ret = guard_call_io(tramp, m, ns, pid, task);
 
-    if (!m || (long)regs_return_value(regs))
-        return 0;
-    if (!guard_reader_filtered())
-        return 0;
-    guard_scrub_io(m);
-    return 0;
+    if (!ret && filtered && guard_reader_filtered())
+        guard_scrub_io(m);
+    return ret;
 }
 
-static struct kretprobe guard_io_tgid_kr = {
-    .kp = {
-        .symbol_name = "proc_tgid_io_accounting",
-    },
-    .entry_handler = guard_io_entry,
-    .handler = guard_io_ret,
-    .data_size = sizeof(struct seq_file *),
-    .maxactive = 32,
-};
+static int guard_io_tgid_wrap(struct seq_file *m, struct pid_namespace *ns, struct pid *pid, struct task_struct *task)
+{
+    return guard_io_run(guard_io_tgid_tramp, m, ns, pid, task);
+}
 
-static struct kretprobe guard_io_tid_kr = {
-    .kp = {
-        .symbol_name = "proc_tid_io_accounting",
-    },
-    .entry_handler = guard_io_entry,
-    .handler = guard_io_ret,
-    .data_size = sizeof(struct seq_file *),
-    .maxactive = 32,
-};
-
-static bool guard_io_tgid_registered;
-static bool guard_io_tid_registered;
+static int guard_io_tid_wrap(struct seq_file *m, struct pid_namespace *ns, struct pid *pid, struct task_struct *task)
+{
+    return guard_io_run(guard_io_tid_tramp, m, ns, pid, task);
+}
 
 static void guard_register_io_probes(void)
 {
-    int ret;
+    static const char *const names[] = {
+        "proc_tgid_io_accounting",
+        "proc_tid_io_accounting",
+    };
+    unsigned long addrs[ARRAY_SIZE(names)] = { 0 };
+    int found, rc;
 
-    ret = register_kretprobe(&guard_io_tgid_kr);
-    if (ret)
-        pr_warn("selinux_hide_guard: register %s failed: %d\n", guard_io_tgid_kr.kp.symbol_name, ret);
-    else
-        guard_io_tgid_registered = true;
+    found = ksu_lookup_kernel_symbols(names, addrs, (u32)ARRAY_SIZE(names));
+    if (found < 0)
+        return;
+    guard_addr_io_tgid = addrs[0];
+    guard_addr_io_tid = addrs[1];
 
-    ret = register_kretprobe(&guard_io_tid_kr);
-    if (ret)
-        pr_warn("selinux_hide_guard: register %s failed: %d\n", guard_io_tid_kr.kp.symbol_name, ret);
-    else
-        guard_io_tid_registered = true;
+    if (guard_addr_io_tgid) {
+        rc = ksu_inline_hook_install(&guard_io_tgid_hook, guard_addr_io_tgid, (void *)guard_io_tgid_wrap,
+                                     guard_io_tgid_tramp, "proc_tgid_io_accounting");
+        if (rc)
+            pr_warn("selinux_hide_guard: hook %s failed: %d\n", names[0], rc);
+    }
+    if (guard_addr_io_tid) {
+        rc = ksu_inline_hook_install(&guard_io_tid_hook, guard_addr_io_tid, (void *)guard_io_tid_wrap,
+                                     guard_io_tid_tramp, "proc_tid_io_accounting");
+        if (rc)
+            pr_warn("selinux_hide_guard: hook %s failed: %d\n", names[1], rc);
+    }
 }
 
 static void guard_unregister_io_probes(void)
 {
-    if (guard_io_tgid_registered) {
-        unregister_kretprobe(&guard_io_tgid_kr);
-        guard_io_tgid_registered = false;
-    }
-    if (guard_io_tid_registered) {
-        unregister_kretprobe(&guard_io_tid_kr);
-        guard_io_tid_registered = false;
-    }
+    if (guard_io_tid_hook.active)
+        ksu_inline_hook_remove(&guard_io_tid_hook, "proc_tid_io_accounting");
+    if (guard_io_tgid_hook.active)
+        ksu_inline_hook_remove(&guard_io_tgid_hook, "proc_tgid_io_accounting");
 }
 
 #else
@@ -494,7 +494,7 @@ static void guard_unregister_io_probes(void)
 {
 }
 
-#endif /* CONFIG_KPROBES && (__aarch64__ || __x86_64__) */
+#endif /* (__aarch64__ || __x86_64__) */
 
 void __init ksu_selinux_hide_guard_init(void)
 {

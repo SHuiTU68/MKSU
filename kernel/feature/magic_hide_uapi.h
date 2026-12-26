@@ -45,7 +45,7 @@ enum mh_cmd {
     MH_CMD_REFRESH = 4, /* re-resolve paths, keep the published identity */
     MH_CMD_POLICY = 5, /* replace the exempt (uid, record) policy    */
     MH_CMD_EVENTS = 6, /* dump observed syscall callers, then clear      */
-    MH_CMD_CONFIG = 7, /* deliver the four ftrace addresses (u64[])      */
+    MH_CMD_CONFIG = 7, /* deliver the four observer addresses (u64[])    */
     MH_CMD_HITS = 8, /* dump who touched covered mounts, then clear    */
     MH_CMD_SID = 9, /* replace the security.selinux string pool       */
 };
@@ -92,7 +92,7 @@ struct mh_ustatfs {
 };
 
 /*
- * One observed caller of the stat family, reported by the ftrace probe on the
+ * One observed caller of the stat family, reported by the observer hook on the
  * syscall wrappers.  The LKM keeps a fixed direct-mapped table keyed by uid and
  * MH_CMD_EVENTS returns it, so the module can decide which processes should be
  * exempt from hiding (see MH_CMD_POLICY).  op: 0 statx, 1 newfstatat, 2 statfs,

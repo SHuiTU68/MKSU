@@ -6,6 +6,7 @@ kernelsu-objs += feature/sulog.o
 kernelsu-objs += feature/sucompat.o
 kernelsu-objs += feature/path_hide.o
 
+kernelsu-objs += hook/inline_hook.o
 kernelsu-objs += hook/lsm_hook.o
 kernelsu-objs += hook/setuid_hook.o
 ifndef CONFIG_KSU_HOOK_SUSFS_INLINE
@@ -68,14 +69,14 @@ KSU_SE_QI_MODE ?= auto
 ifeq ($(KSU_SE_QI_MODE),auto)
 KSU_SE_QI_MODE := none
 ifeq ($(CONFIG_ARM64),y)
-ifeq ($(shell [ $(VERSION) -gt 6 ] || { [ $(VERSION) -eq 6 ] && [ $(PATCHLEVEL) -ge 6 ]; } && echo 1 || echo 0),1)
-KSU_SE_QI_MODE := inline
-else ifeq ($(CONFIG_KPROBES),y)
 ifeq ($(shell [ $(VERSION) -gt 5 ] || { [ $(VERSION) -eq 5 ] && [ $(PATCHLEVEL) -ge 10 ]; } && echo 1 || echo 0),1)
-KSU_SE_QI_MODE := kprobe
+KSU_SE_QI_MODE := inline
 endif
 endif
 endif
+# The kprobe backend is retired: hiding must not depend on kprobes.
+ifeq ($(KSU_SE_QI_MODE),kprobe)
+KSU_SE_QI_MODE := inline
 endif
 $(info -- KernelSU se_qi mode: $(KSU_SE_QI_MODE))
 ifeq ($(KSU_SE_QI_MODE),inline)
@@ -83,11 +84,6 @@ kernelsu-objs += feature/se_qi/qi_patch.o
 kernelsu-objs += feature/se_qi/qi_decision.o
 kernelsu-objs += feature/se_qi/qi_core.o
 ccflags-y += -DCONFIG_KSU_SE_QI=1 -DCONFIG_KSU_SE_QI_INLINE=1
-else ifeq ($(KSU_SE_QI_MODE),kprobe)
-kernelsu-objs += feature/se_qi/qi_patch.o
-kernelsu-objs += feature/se_qi/qi_decision.o
-kernelsu-objs += feature/se_qi/qi_core.o
-ccflags-y += -DCONFIG_KSU_SE_QI=1 -DCONFIG_KSU_SE_QI_KPROBE=1
 else
 kernelsu-objs += feature/selinux_hide.o
 endif

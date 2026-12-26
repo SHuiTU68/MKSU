@@ -90,7 +90,7 @@ static bool hide_mounts_char_equal(char a, char b)
 static bool hide_mounts_has_marker(const char *text, size_t len)
 {
     static const char *const markers[] = {
-        "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk", "FolkMount",
+        "/adb/", "/data/adb", "kernelsu", "magisk", "zygisk", "/debug_ramdisk", "MagicMount", "FolkMount",
     };
     unsigned int i;
 

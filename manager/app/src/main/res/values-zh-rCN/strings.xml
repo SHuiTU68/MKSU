@@ -382,7 +382,7 @@
     <string name="settings_hide_mounts">隐藏挂载记录</string>
     <string name="settings_hide_mounts_summary">在 /proc/self/mounts 与 mountinfo 中隐藏模块挂载</string>
     <string name="settings_builtin_mount">内置挂载</string>
-    <string name="settings_builtin_mount_summary">使用内置 Folk Mount（tmpfs + bind）挂载模块，下次启动生效</string>
+    <string name="settings_builtin_mount_summary">使用内置 MagicMount 挂载模块，下次启动生效</string>
     <string name="settings_builtin_mount_failed">修改内置挂载模式失败</string>
     <string name="dynamic_manager">动态管理器</string>
     <string name="dynamic_manager_summary">把当前管理器的签名注册为内核动态管理器</string>
