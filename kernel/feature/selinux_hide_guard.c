@@ -117,6 +117,13 @@ static bool guard_is_scudo_path(const char *path, size_t len)
     return guard_path_contains(path, len, "scudo") || guard_path_contains(path, len, "[anon:libc_malloc]");
 }
 
+static bool guard_path_starts(const char *path, size_t len, const char *prefix)
+{
+    size_t prefix_len = strlen(prefix);
+
+    return prefix_len <= len && !memcmp(path, prefix, prefix_len);
+}
+
 static bool guard_map_record_hidden(const char *text, size_t len)
 {
     const char *end = text + len;
@@ -163,7 +170,16 @@ static bool guard_map_record_hidden(const char *text, size_t len)
         return false;
     if (path_len == 0)
         return true;
-    return !guard_is_benign_exec_path(path, path_len);
+    if (guard_is_benign_exec_path(path, path_len))
+        return false;
+    /*
+     * Only anonymous executable VMAs are hidden.  File-backed executable
+     * mappings must stay visible: readers use /proc/self/maps to locate
+     * their own code, libc and signal handlers, and dropping those lines
+     * makes detectors report an unmapped/anonymous handler (which is
+     * exactly the anomaly this feature is supposed to hide from them).
+     */
+    return guard_path_starts(path, path_len, "[anon") || guard_path_starts(path, path_len, "/dev/zero");
 }
 
 static int __nocfi guard_maps_show_common(struct seq_file *m, void *v, unsigned int index)
