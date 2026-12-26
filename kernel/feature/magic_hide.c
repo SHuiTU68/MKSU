@@ -1615,6 +1615,99 @@ static inline int __nocfi mh_call_readdir(struct file *file, struct dir_context 
     return g_orig_readdir ? g_orig_readdir(file, ctx) : 0;
 }
 
+#define MH_DECOY_SOURCE "/dev/block/dm-999"
+#define MH_DECOY_DEV "253:999"
+#define MH_DECOY_FSTYPE "erofs"
+
+/*
+ * Dropping a line from mountinfo/mounts leaves a mount ID gap.  Detectors
+ * replay the NativeTest mount-ID loophole: consecutive visible rows must not
+ * jump over hidden mounts, and the historical Bionic TLS entry gives them a
+ * stable predecessor.  Keep every row but rewrite hidden mounts as harmless
+ * read-only block-device entries; IDs and parents stay intact so the table is
+ * gap-free and the visible device set does not grow.
+ */
+bool ksu_magic_hide_decoy_line(const char *text, size_t len)
+{
+    static const char mark[] = MH_DECOY_SOURCE;
+    size_t i, ml = sizeof(mark) - 1;
+
+    if (len < ml)
+        return false;
+    for (i = 0; i + ml <= len; i++)
+        if (!memcmp(text + i, mark, ml))
+            return true;
+    return false;
+}
+
+static bool mh_line_token(const char *s, size_t len, unsigned int index, const char **out, size_t *out_len)
+{
+    size_t p = 0;
+    unsigned int field = 0;
+
+    while (p < len) {
+        size_t begin;
+
+        while (p < len && (s[p] == ' ' || s[p] == '\t'))
+            p++;
+        if (p >= len || s[p] == '\n')
+            break;
+        begin = p;
+        while (p < len && s[p] != ' ' && s[p] != '\t' && s[p] != '\n')
+            p++;
+        if (field++ == index) {
+            *out = s + begin;
+            *out_len = p - begin;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool mh_rewrite_mount_decoy(struct seq_file *m, size_t start, enum mh_kind kind)
+{
+    char *line = m->buf + start;
+    size_t len = m->count - start;
+    const char *id, *parent, *dev, *point;
+    size_t idl, parentl, devl, pl;
+    char prefix[128];
+    const char *suffix;
+    size_t suffix_len, new_len;
+    int prefix_len;
+
+    if (kind == MH_K_MOUNTINFO) {
+        if (!mh_line_token(line, len, 0, &id, &idl) || !mh_line_token(line, len, 1, &parent, &parentl) ||
+            !mh_line_token(line, len, 2, &dev, &devl) || !mh_line_token(line, len, 4, &point, &pl))
+            return false;
+        if (devl >= 2 && dev[0] == '0' && dev[1] == ':') {
+            dev = MH_DECOY_DEV;
+            devl = sizeof(MH_DECOY_DEV) - 1;
+        }
+        prefix_len =
+            scnprintf(prefix, sizeof(prefix), "%.*s %.*s %.*s / ", (int)idl, id, (int)parentl, parent, (int)devl, dev);
+        suffix = " ro - " MH_DECOY_FSTYPE " " MH_DECOY_SOURCE " ro\n";
+    } else if (kind == MH_K_VFSMNT) {
+        if (!mh_line_token(line, len, 1, &point, &pl))
+            return false;
+        prefix_len = scnprintf(prefix, sizeof(prefix), MH_DECOY_SOURCE " ");
+        suffix = " " MH_DECOY_FSTYPE " ro 0 0\n";
+    } else {
+        return false;
+    }
+    if (prefix_len <= 0 || prefix_len >= (int)sizeof(prefix) || pl == 0)
+        return false;
+    suffix_len = strlen(suffix);
+    new_len = (size_t)prefix_len + pl + suffix_len;
+    if (new_len > m->size - start)
+        return false;
+    /* The target token lives inside the line; move it to its new slot first. */
+    memmove(line + prefix_len, point, pl);
+    memcpy(line, prefix, (size_t)prefix_len);
+    memcpy(line + prefix_len + pl, suffix, suffix_len);
+    m->count = start + new_len;
+    return true;
+}
+
 static int mh_show_mountinfo_common(struct seq_file *m, struct vfsmount *mnt, enum mh_kind kind, const void *tramp)
 {
     size_t start = (m && m->buf) ? m->count : 0;
@@ -1622,8 +1715,10 @@ static int mh_show_mountinfo_common(struct seq_file *m, struct vfsmount *mnt, en
     int ret = mh_call_show_mnt(tramp, m, mnt);
 
     if (hide && m && m->buf && m->count > start && m->count <= m->size &&
-        mh_line_hidden(kind, m->buf + start, m->count - start, mnt))
-        m->count = start;
+        mh_line_hidden(kind, m->buf + start, m->count - start, mnt)) {
+        if (!mh_rewrite_mount_decoy(m, start, kind))
+            m->count = start;
+    }
     return ret;
 }
 

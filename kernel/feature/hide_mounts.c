@@ -234,6 +234,8 @@ static bool hide_mounts_in_umount_list(const char *mountpoint, size_t len)
     return found;
 }
 
+extern bool ksu_magic_hide_decoy_line(const char *text, size_t len);
+
 static bool hide_mounts_record_hidden(struct seq_file *m, size_t start, enum hide_mounts_format format,
                                       struct vfsmount *mnt)
 {
@@ -242,6 +244,9 @@ static bool hide_mounts_record_hidden(struct seq_file *m, size_t start, enum hid
     size_t len = m->count - start;
     size_t mountpoint_len;
 
+    /* magic_hide already replaced this row with a gap-free decoy line. */
+    if (ksu_magic_hide_decoy_line(text, len))
+        return false;
     if (hide_mounts_has_marker(text, len))
         return true;
 
