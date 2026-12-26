@@ -389,7 +389,7 @@ class SettingsViewModel(
         if (state.isFolkMountWriting || state.folkMountStatus == null) return
         _uiState.update { it.copy(isFolkMountWriting = true) }
         viewModelScope.launch(Dispatchers.IO) {
-            val mode = if (enabled) FolkMountMode.BUILTIN else FolkMountMode.OFF
+            val mode = if (enabled) FolkMountMode.BUILTIN else FolkMountMode.METAMODULE
             val result = repo.setFolkMountMode(mode)
             val refreshed = repo.getFolkMountStatus().getOrNull()
             _uiState.update {
