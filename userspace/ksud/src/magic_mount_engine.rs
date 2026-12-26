@@ -511,7 +511,9 @@ fn do_magic_mount(
                 mounts.record(&path);
                 mount_bind(module_path, target_path)?;
                 if !has_tmpfs {
-                    register_umount_target(&path);
+                    if !is_app_visible_resource(&path) {
+                        register_umount_target(&path);
+                    }
                     if !module_ro {
                         // Only when the read-only module clone is unavailable: the
                         // bind is then still rw and needs its own remount.
@@ -607,6 +609,7 @@ fn do_magic_mount(
             }
 
             let mut jobs: Vec<Job> = Vec::new();
+            let expose_to_apps = create_tmpfs && subtree_has_app_visible_resource(&path, &current);
 
             if path.exists() && !current.replace {
                 for entry in path.read_dir()?.flatten() {
@@ -678,7 +681,9 @@ fn do_magic_mount(
                 move_mount(CWD, &work_dir_path, CWD, &path, MoveMountFlags::empty())
                     .context("move self")?;
                 mount_change(&path, MountPropagationFlags::PRIVATE).context("make self private")?;
-                register_umount_target(&path);
+                if !expose_to_apps {
+                    register_umount_target(&path);
+                }
                 // One recursive call makes the skeleton and every module file
                 // bound inside it read-only, like the EROFS mount it covers.
                 mirror_covered_flags(&path, mounts, true);
@@ -776,6 +781,68 @@ fn mount_tmp(mount_source: &str, tmp_dir: &Path) -> Result<()> {
     mount_change(tmp_dir, MountPropagationFlags::PRIVATE).context("make tmp private")?;
     lock_root_dir(tmp_dir)?;
     Ok(())
+}
+
+/// App-readable resource directories: fonts, theme resources and overlays are
+/// opened directly by app processes (SystemUI, launchers, theme managers,
+/// font pickers).  KernelSU's per-app module unmount removes real mounts from
+/// the app namespace before it starts, so registering these paths would make
+/// the module invisible no matter how many apps have umount enabled -- the
+/// exact reason VFS-based injection needs no such toggle.  Keep them mounted
+/// for every app; magic_hide still hides the mount records and answers the
+/// covered filesystem identity.  Everything else (binaries, libraries, config
+/// and arbitrary files) stays in the umount list for hiding.
+fn is_app_visible_resource(path: &Path) -> bool {
+    let Some(text) = path.to_str() else {
+        return false;
+    };
+    let Some(rel) = text.strip_prefix('/') else {
+        return false;
+    };
+    let mut parts = rel.split('/');
+    let Some(partition) = parts.next() else {
+        return false;
+    };
+    if !matches!(
+        partition,
+        "system" | "system_ext" | "vendor" | "product" | "odm" | "oem"
+    ) {
+        return false;
+    }
+    for segment in parts {
+        if matches!(
+            segment,
+            "app" | "priv-app" | "fonts" | "fontconfig" | "overlay" | "media" | "theme" | "themes"
+        ) {
+            return true;
+        }
+        let lower = segment.to_ascii_lowercase();
+        if (lower.contains("font") && lower.ends_with(".xml"))
+            || (lower.contains("theme") && lower.ends_with(".xml"))
+            || lower == "framework-res.apk"
+            || lower.ends_with("-res.apk")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// True when the directory itself or any module entry inside it belongs to the
+/// app-visible resource set. A tmpfs skeleton covers its whole subtree, so the
+/// root has to stay mounted as soon as one descendant must be visible.
+fn subtree_has_app_visible_resource(dir: &Path, node: &Node) -> bool {
+    if is_app_visible_resource(dir) {
+        return true;
+    }
+    node.children.values().any(|child| {
+        let child_path = dir.join(&child.name);
+        if child.file_type == Directory {
+            subtree_has_app_visible_resource(&child_path, child)
+        } else {
+            is_app_visible_resource(&child_path)
+        }
+    })
 }
 
 fn register_umount_target(path: &Path) {
