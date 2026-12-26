@@ -21,6 +21,7 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/limits.h>
+#include <linux/mm.h>
 #include <linux/mutex.h>
 #include <linux/pid.h>
 #include <linux/printk.h>
@@ -185,6 +186,7 @@ static bool guard_map_record_hidden(const char *text, size_t len)
 static int __nocfi guard_maps_show_common(struct seq_file *m, void *v, unsigned int index)
 {
     struct guard_map_hook *hook = &guard_map_hooks[index];
+    struct vm_area_struct *vma = v;
     guard_show_fn show = READ_ONCE(hook->original_show);
     size_t start = m->count;
     int ret;
@@ -194,6 +196,14 @@ static int __nocfi guard_maps_show_common(struct seq_file *m, void *v, unsigned 
     ret = guard_call_show(show, m, v);
     if (ret || seq_has_overflowed(m))
         return ret;
+    /*
+     * Only filter views of another process.  An app's own /proc/self/maps
+     * is part of its runtime contract (allocators, crash handlers, JIT and
+     * packers resolve their own segments from it); removing entries there
+     * makes some apps abort or refuse to start.
+     */
+    if (vma && vma->vm_mm == current->mm)
+        return 0;
     if (guard_reader_filtered() && m->count > start && guard_map_record_hidden(m->buf + start, m->count - start))
         m->count = start;
     return 0;
@@ -371,15 +381,17 @@ static struct ksu_lsm_hook guard_ptrace_access_hook = KSU_LSM_HOOK_INIT(
 
 static bool guard_target_is_foreign_domain(struct task_struct *target)
 {
-    kuid_t current_uid_val = current_uid();
     kuid_t target_uid_val;
 
     if (!target)
         return false;
     target_uid_val = task_uid(target);
-    if (target_uid_val.val < 10000)
-        return true;
-    return target_uid_val.val != current_uid_val.val;
+    /*
+     * Ignore ordinary app-to-app probes (including isolated children such
+     * as WebView renderers) so credential/domain lookups between apps keep
+     * working; only root/system domains are hidden from app readers.
+     */
+    return target_uid_val.val < 10000;
 }
 
 static int __nocfi guard_ptrace_access_check(struct task_struct *child, unsigned int mode)
